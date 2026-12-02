@@ -8,6 +8,14 @@ struct MenuView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink("Bugün nereye gitsem?") {
+                        OutingView { place in
+                            dismiss()
+                            Task {
+                                try? await NavigationManager.shared.preview(to: place, by: .automobile)
+                            }
+                        }
+                    }
                     NavigationLink("Sık kullanılanlar") {
                         FavoritesView()
                     }
