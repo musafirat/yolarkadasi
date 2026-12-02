@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var searchWhileNavigating = false
     /// Yönlendirme sırasında seçilen yer: ara nokta mı yeni hedef mi diye sorulur.
     @State private var pendingPlace: Place?
+    @State private var poiKind: POIKind?
+    @State private var showMenu = false
 
     var body: some View {
         Map(position: $position) {
@@ -70,6 +72,12 @@ struct ContentView: View {
                 transportType = .walking
                 pick(Place(name: "Aracım", coordinate: coordinate))
             }
+        }
+        .sheet(item: $poiKind) { kind in
+            POIListView(kind: kind) { pick($0) }
+        }
+        .sheet(isPresented: $showMenu) {
+            MenuView()
         }
         .sheet(isPresented: $parking.showCamera) {
             CameraPicker { parking.savePhoto($0) }
@@ -140,10 +148,18 @@ struct ContentView: View {
 
     private var searchPanel: some View {
         VStack(spacing: 8) {
-            TextField("Nereye gitmek istiyorsun?", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .submitLabel(.search)
-                .onSubmit { Task { await search() } }
+            HStack {
+                TextField("Nereye gitmek istiyorsun?", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.search)
+                    .onSubmit { Task { await search() } }
+                Button {
+                    showMenu = true
+                } label: {
+                    Image(systemName: "line.3.horizontal")
+                }
+                .buttonStyle(.bordered)
+            }
 
             if !nav.isNavigating {
                 Picker("Ulaşım", selection: Binding(
@@ -245,6 +261,23 @@ struct ContentView: View {
     // MARK: - Rota
 
     private func routePanel(_ route: NavRoute) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            routeSummary(route)
+            if nav.transportType != .walking {
+                HStack {
+                    Button("Benzinlik", systemImage: "fuelpump.fill") { poiKind = .fuel }
+                    Button("Şarj", systemImage: "bolt.car.fill") { poiKind = .charging }
+                    Button("Otopark", systemImage: "parkingsign") { poiKind = .parking }
+                }
+                .buttonStyle(.bordered)
+                .font(.footnote)
+            }
+        }
+        .padding()
+        .background(.regularMaterial)
+    }
+
+    private func routeSummary(_ route: NavRoute) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(nav.destination?.name ?? "Hedef")
@@ -279,8 +312,6 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-        .padding()
-        .background(.regularMaterial)
     }
 
     // MARK: - Hız ve radar
