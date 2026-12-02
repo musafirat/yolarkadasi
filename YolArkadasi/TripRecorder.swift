@@ -48,7 +48,10 @@ final class TripRecorder {
             current?.distance += delta
         }
         lastLocation = location
-        current?.maxSpeedKmh = max(current?.maxSpeedKmh ?? 0, Int((max(location.speed, 0) * 3.6).rounded()))
+        let speedKmh = Int((max(location.speed, 0) * 3.6).rounded())
+        if speedKmh > (current?.maxSpeedKmh ?? 0) {
+            current?.maxSpeedKmh = speedKmh
+        }
     }
 
     func finish() {
