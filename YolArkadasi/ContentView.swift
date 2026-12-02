@@ -22,7 +22,7 @@ struct ContentView: View {
             }
             if let car = parking.parkedCar {
                 Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
-                    .tint(Color("BrandNavy"))
+                    .tint(Color("BrandBronze"))
             }
             if let route = nav.route {
                 MapPolyline(route.polyline)
@@ -193,7 +193,7 @@ struct ContentView: View {
                     Label("Aracım", systemImage: "car.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color("BrandNavy"))
+                .tint(Color("BrandBronze"))
             } else {
                 Button {
                     guard let location = nav.location else { return }
