@@ -99,6 +99,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.allowsBackgroundLocationUpdates = false
         route = nil
         stops = []
+        SpeedMonitor.shared.reset()
         onChange?()
     }
 
@@ -114,6 +115,9 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     private func begin(_ route: NavRoute, intro: String) {
         self.route = route
+        if !isWalking {
+            Task { await SpeedMonitor.shared.prepare(for: route) }
+        }
         // İlk adım genelde boş talimatlı başlangıç noktasıdır.
         upcomingIndex = route.steps.count > 1 ? 1 : 0
         let step = route.steps[upcomingIndex]
@@ -165,6 +169,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private func handle(_ location: CLLocation) {
         self.location = location
         guard isNavigating, let route, upcomingIndex < route.steps.count else { return }
+        if !isWalking { SpeedMonitor.shared.update(location) }
 
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.distance(from: step.startLocation)
