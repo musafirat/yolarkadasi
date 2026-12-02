@@ -1,7 +1,7 @@
 import CoreLocation
 import MapKit
 
-/// "Bugün nereye gitsem?": havaya göre açık ya da kapalı alan önerileri, sadece yakın çevreden.
+/// "Gezi modu": havaya göre açık ya da kapalı alan önerileri, sadece yakın çevreden.
 enum OutingSuggester {
     struct Weather {
         var temperature: Double

@@ -8,7 +8,7 @@ struct ContentView: View {
     @State private var completer = SearchCompleter()
     @State private var suggestionName = ""
     @State private var predicted: Place?
-    @State private var showOuting = false
+    @State private var router = AppRouter.shared
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
@@ -84,7 +84,7 @@ struct ContentView: View {
         .sheet(isPresented: $showMenu) {
             MenuView()
         }
-        .sheet(isPresented: $showOuting) {
+        .sheet(isPresented: $router.showOuting) {
             OutingView { pick($0) }
         }
         .sheet(isPresented: $parking.showCamera) {
@@ -470,9 +470,9 @@ struct ContentView: View {
         HStack {
             if Calendar.current.isDateInWeekend(Date()) {
                 Button {
-                    showOuting = true
+                    router.showOuting = true
                 } label: {
-                    Label("Bugün nereye gitsem?", systemImage: "sparkles")
+                    Label("Gezi modu", systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
             }

@@ -1,7 +1,7 @@
 import SwiftUI
 import MapKit
 
-/// "Bugün nereye gitsem?" ekranı.
+/// Gezi modu: "Bugün beni gezdir" önerileri.
 struct OutingView: View {
     let onPick: (Place) -> Void
 
@@ -52,7 +52,7 @@ struct OutingView: View {
                     Text("Sadece seçtiğin uzaklıktaki yerler önerilir: yakın 15 km'ye, uzak 15-100 km arasına kadar.")
                 }
             }
-            .navigationTitle("Bugün nereye gitsem?")
+            .navigationTitle("Gezi modu")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

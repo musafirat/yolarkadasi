@@ -8,7 +8,7 @@ struct MenuView: View {
         NavigationStack {
             List {
                 Section {
-                    NavigationLink("Bugün nereye gitsem?") {
+                    NavigationLink("Gezi modu") {
                         OutingView { place in
                             dismiss()
                             Task {
