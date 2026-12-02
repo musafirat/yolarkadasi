@@ -42,9 +42,8 @@ struct ParkedCarView: View {
             .navigationTitle("Aracım")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .sheet(isPresented: $showCamera) {
-            CameraPicker { parking.savePhoto($0) }
-                .ignoresSafeArea()
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraCaptureView { parking.savePhoto($0) }
         }
         .presentationDetents([.medium, .large])
     }

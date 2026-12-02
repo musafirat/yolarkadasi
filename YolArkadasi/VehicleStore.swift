@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 import UserNotifications
@@ -18,16 +19,6 @@ enum FuelType: String, Codable, CaseIterable, Identifiable {
 
     /// Tüketim ve fiyat birimi.
     var unit: String { self == .electric ? "kWh" : "L" }
-
-    /// Fiyat girilmemişse kullanılacak yaklaşık değer (TL).
-    var defaultPrice: Double {
-        switch self {
-        case .gasoline: 45
-        case .diesel: 46
-        case .lpg: 24
-        case .electric: 9
-        }
-    }
 }
 
 struct Vehicle: Codable, Identifiable, Hashable {
@@ -65,12 +56,13 @@ struct FuelEntry: Codable, Identifiable {
 struct FuelEstimate {
     let amount: Double
     let unit: String
-    let cost: Double
+    /// Fiyat bilinmiyorsa nil (uydurma fiyat gösterilmez).
+    let cost: Double?
 
     var text: String {
         let amountText = amount.formatted(.number.precision(.fractionLength(1)))
-        let costText = cost.formatted(.number.precision(.fractionLength(0)))
-        return "≈ \(amountText) \(unit) · \(costText) ₺"
+        guard let cost else { return "≈ \(amountText) \(unit)" }
+        return "≈ \(amountText) \(unit) · \(cost.formatted(.number.precision(.fractionLength(0)))) ₺"
     }
 }
 
@@ -82,8 +74,13 @@ final class VehicleStore {
 
     private(set) var vehicles: [Vehicle] = []
     var selectedID: UUID? { didSet { defaults.set(selectedID?.uuidString, forKey: "selectedVehicle") } }
-    /// Yakıt cinsine göre birim fiyat (TL / L ya da TL / kWh).
+    /// Kullanıcının girdiği ya da dolumda ödediği birim fiyat (TL / L ya da TL / kWh) ve tarihi.
     private(set) var prices: [FuelType: Double] = [:]
+    private(set) var priceDates: [FuelType: Date] = [:]
+    /// İnternetten çekilen güncel pompa fiyatları (Opet, bulunduğun il).
+    private(set) var livePrices: [FuelType: Double] = [:]
+    private(set) var liveDate: Date?
+    private(set) var liveProvince: String?
     private(set) var fuelLog: [FuelEntry] = []
 
     private let defaults = UserDefaults.standard
@@ -95,6 +92,14 @@ final class VehicleStore {
         if let data = defaults.data(forKey: "fuelPrices") {
             prices = (try? JSONDecoder().decode([FuelType: Double].self, from: data)) ?? [:]
         }
+        if let data = defaults.data(forKey: "fuelPriceDates") {
+            priceDates = (try? JSONDecoder().decode([FuelType: Date].self, from: data)) ?? [:]
+        }
+        if let data = defaults.data(forKey: "livePrices") {
+            livePrices = (try? JSONDecoder().decode([FuelType: Double].self, from: data)) ?? [:]
+        }
+        liveDate = defaults.object(forKey: "livePriceDate") as? Date
+        liveProvince = defaults.string(forKey: "livePriceProvince")
         if let data = defaults.data(forKey: "fuelLog") {
             fuelLog = (try? JSONDecoder().decode([FuelEntry].self, from: data)) ?? []
         }
@@ -103,11 +108,48 @@ final class VehicleStore {
 
     var selected: Vehicle? { vehicles.first { $0.id == selectedID } ?? vehicles.first }
 
-    func price(for fuel: FuelType) -> Double { prices[fuel] ?? fuel.defaultPrice }
+    /// Hangisi daha yeniyse: senin girdiğin / ödediğin fiyat ya da internetten gelen güncel fiyat.
+    func price(for fuel: FuelType) -> Double? {
+        switch priceSource(for: fuel) {
+        case .live: livePrices[fuel]
+        case .manual: prices[fuel]
+        case nil: nil
+        }
+    }
 
-    func setPrice(_ price: Double, for fuel: FuelType) {
+    enum PriceSource { case live, manual }
+
+    func priceSource(for fuel: FuelType) -> PriceSource? {
+        let manualDate = prices[fuel] == nil ? nil : (priceDates[fuel] ?? .distantPast)
+        let live = livePrices[fuel] == nil ? nil : liveDate
+        switch (manualDate, live) {
+        case (nil, nil): return nil
+        case (_, nil): return .manual
+        case (nil, _): return .live
+        case let (m?, l?): return m > l ? .manual : .live
+        }
+    }
+
+    func setPrice(_ price: Double?, for fuel: FuelType) {
         prices[fuel] = price
+        priceDates[fuel] = price == nil ? nil : Date()
         if let data = try? JSONEncoder().encode(prices) { defaults.set(data, forKey: "fuelPrices") }
+        if let data = try? JSONEncoder().encode(priceDates) { defaults.set(data, forKey: "fuelPriceDates") }
+    }
+
+    /// Güncel pompa fiyatlarını bulunduğun il için çeker. `force` değilse 6 saatte bir.
+    /// Başarısız olursa false; eldeki fiyatlar korunur.
+    @discardableResult
+    func refreshLivePrices(near location: CLLocation, force: Bool = false) async -> Bool {
+        if !force, let liveDate, Date().timeIntervalSince(liveDate) < 6 * 3600 { return true }
+        guard let result = await FuelPriceService.fetch(near: location) else { return false }
+        livePrices = result.prices
+        liveDate = Date()
+        liveProvince = result.province
+        if let data = try? JSONEncoder().encode(livePrices) { defaults.set(data, forKey: "livePrices") }
+        defaults.set(liveDate, forKey: "livePriceDate")
+        defaults.set(liveProvince, forKey: "livePriceProvince")
+        return true
     }
 
     func save(_ vehicle: Vehicle) {
@@ -243,10 +285,10 @@ final class VehicleStore {
         return Self.estimate(distance: meters, consumption: vehicle.consumption, fuel: vehicle.fuel, price: price(for: vehicle.fuel))
     }
 
-    nonisolated static func estimate(distance meters: Double, consumption: Double, fuel: FuelType, price: Double) -> FuelEstimate? {
+    nonisolated static func estimate(distance meters: Double, consumption: Double, fuel: FuelType, price: Double?) -> FuelEstimate? {
         guard consumption > 0 else { return nil }
         let amount = meters / 100_000 * consumption
-        return FuelEstimate(amount: amount, unit: fuel.unit, cost: amount * price)
+        return FuelEstimate(amount: amount, unit: fuel.unit, cost: price.map { amount * $0 })
     }
 
     private func persist() {

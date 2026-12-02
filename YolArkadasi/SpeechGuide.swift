@@ -15,12 +15,21 @@ final class SpeechGuide: NSObject, AVSpeechSynthesizerDelegate {
         )
     }
 
+    /// Sesli yönlendirme kapalıysa (yönlendirme ekranındaki hoparlör düğmesi) hiçbir şey okunmaz.
+    static var isMuted: Bool { UserDefaults.standard.bool(forKey: "voiceMuted") }
+
     func speak(_ text: String) {
+        guard !Self.isMuted else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
         synthesizer.stopSpeaking(at: .immediate)
         synthesizer.speak(utterance)
+    }
+
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {

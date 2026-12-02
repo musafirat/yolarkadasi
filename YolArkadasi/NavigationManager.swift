@@ -78,6 +78,16 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         speech.speak(text)
     }
 
+    /// Sesli yönlendirmeyi aç/kapa. Kapatınca o an okunan cümle de susar.
+    func setMuted(_ muted: Bool) {
+        SettingsStore.shared.voiceMuted = muted
+        if muted {
+            speech.stop()
+        } else if let step = upcomingStep {
+            speech.speak("Sesli yönlendirme açık. \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
+        }
+    }
+
     // MARK: - Rota
 
     /// Hedefe araç ya da yürüyüş rotası hesaplar ve önizleme olarak gösterir.

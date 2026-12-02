@@ -8,8 +8,14 @@ struct FuelTests {
     @Test func estimateFor100Km() throws {
         let estimate = try #require(VehicleStore.estimate(distance: 100_000, consumption: 6, fuel: .gasoline, price: 45))
         #expect(abs(estimate.amount - 6) < 0.001)
-        #expect(abs(estimate.cost - 270) < 0.001)
+        #expect(abs(try #require(estimate.cost) - 270) < 0.001)
         #expect(estimate.unit == "L")
+    }
+
+    @Test func noCostWithoutPrice() throws {
+        let estimate = try #require(VehicleStore.estimate(distance: 50_000, consumption: 6, fuel: .gasoline, price: nil))
+        #expect(estimate.cost == nil)
+        #expect(estimate.text == "≈ 3,0 L" || estimate.text == "≈ 3.0 L")
     }
 
     @Test func noEstimateWithoutConsumption() {
@@ -35,6 +41,37 @@ struct FuelTests {
             FuelEntry(vehicleID: car, amount: 10, cost: 450, odometer: 10_300, fullTank: false)
         ]
         #expect(VehicleStore.measuredConsumption(log) == nil)
+    }
+}
+
+struct FuelPriceParsingTests {
+    @Test func parsesProductsFromNestedResponse() {
+        let json: [Any] = [
+            ["districtName": "KADIKOY", "prices": [
+                ["productName": "Kurşunsuz Benzin 95", "amount": 44.10],
+                ["productName": "Motorin UltraForce", "amount": 46.20],
+                ["productName": "Motorin", "amount": 45.50],
+                ["productName": "Otogaz", "amount": 23.90]
+            ]],
+            ["districtName": "BESIKTAS", "prices": [
+                ["productName": "Kurşunsuz Benzin 95", "amount": 44.20],
+                ["productName": "Motorin", "amount": 45.60],
+                ["productName": "Kalorifer Yakıtı", "amount": 30.00]
+            ]]
+        ]
+        let prices = FuelPriceService.parse(json)
+        #expect(prices[.gasoline] == 44.20 || prices[.gasoline] == 44.10)
+        #expect(prices[.diesel] == 45.60 || prices[.diesel] == 45.50)
+        #expect(prices[.lpg] == 23.90)
+        #expect(prices[.electric] == nil)
+    }
+
+    @Test func plateCodes() {
+        #expect(FuelPriceService.plateCode(for: "İstanbul") == 34)
+        #expect(FuelPriceService.plateCode(for: "Istanbul") == 34)
+        #expect(FuelPriceService.plateCode(for: "Ankara") == 6)
+        #expect(FuelPriceService.plateCode(for: "Iğdır") == 76)
+        #expect(FuelPriceService.plateCode(for: "Düzce") == 81)
     }
 }
 

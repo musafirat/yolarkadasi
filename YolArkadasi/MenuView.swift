@@ -71,6 +71,11 @@ struct MenuView: View {
                         BrandPickerView(kind: .parking)
                     }
                 }
+                Section {
+                    NavigationLink("Hakkımızda") {
+                        AboutView()
+                    }
+                }
             }
             .navigationTitle("Menü")
             .navigationBarTitleDisplayMode(.inline)
@@ -135,7 +140,9 @@ struct NavigationScreenToggles: View {
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
         Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
-        Toggle("Gün batımında gece modu", isOn: $settings.autoNightMode)
+        Picker("Gece modu", selection: $settings.nightMode) {
+            ForEach(NightModeSetting.allCases) { Text($0.title).tag($0) }
+        }
     }
 }
 

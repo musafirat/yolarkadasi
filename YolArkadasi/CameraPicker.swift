@@ -1,5 +1,49 @@
+import AVFoundation
 import SwiftUI
 import UIKit
+
+/// Park yeri fotoğrafı: önce kamera iznine bakar, izin yoksa nedenini söyler; varsa kamerayı açar.
+/// Tam ekran açılmalı (`fullScreenCover`): kamera yarım sayfa (sheet) içinde bazı cihazlarda siyah görünür.
+struct CameraCaptureView: View {
+    let onPick: (UIImage) -> Void
+    @State private var status = AVCaptureDevice.authorizationStatus(for: .video)
+    @Environment(\.dismiss) private var dismiss
+
+    private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+
+    var body: some View {
+        Group {
+            if !hasCamera || status == .authorized {
+                CameraPicker(onPick: onPick)
+                    .ignoresSafeArea()
+            } else if status == .notDetermined {
+                ProgressView()
+                    .task {
+                        _ = await AVCaptureDevice.requestAccess(for: .video)
+                        status = AVCaptureDevice.authorizationStatus(for: .video)
+                    }
+            } else {
+                ContentUnavailableView {
+                    Label("Kamera izni kapalı", systemImage: "camera.fill")
+                } description: {
+                    Text("Park yerinin fotoğrafını çekebilmem için Ayarlar'dan Yol Arkadaşı'na kamera izni ver.")
+                } actions: {
+                    Button("Ayarları aç") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Kapat") { dismiss() }
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            // Ayarlardan dönünce izni yeniden oku.
+            status = AVCaptureDevice.authorizationStatus(for: .video)
+        }
+    }
+}
 
 /// Kamerayla tek fotoğraf çeker (simülatörde kamera olmadığı için galeri açılır).
 struct CameraPicker: UIViewControllerRepresentable {
