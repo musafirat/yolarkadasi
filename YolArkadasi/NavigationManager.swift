@@ -106,6 +106,9 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.showsBackgroundLocationIndicator = true
         TripRecorder.shared.begin(destination: destination?.name ?? "Hedef")
         begin(route, intro: "Rota başladı.")
+        if let activityState {
+            LiveActivityController.shared.start(destination: destination?.name ?? "Hedef", state: activityState)
+        }
     }
 
     /// Yönlendirmeyi bitirir ve rotayı temizler.
@@ -116,6 +119,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         stops = []
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
+        LiveActivityController.shared.end()
         onChange?()
     }
 
@@ -210,7 +214,16 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                   Self.distance(from: location, to: route.polyline) > (isWalking ? 40 : 60) {
             reroute()
         }
+        if let activityState { LiveActivityController.shared.update(activityState) }
         onChange?()
+    }
+
+    private var activityState: TripActivityAttributes.ContentState? {
+        guard let step = upcomingStep, let eta else { return nil }
+        return TripActivityAttributes.ContentState(instruction: step.instructions,
+                                                   distanceToManeuver: distanceToManeuver,
+                                                   eta: eta,
+                                                   remainingDistance: remainingDistance)
     }
 
     private func reroute() {
