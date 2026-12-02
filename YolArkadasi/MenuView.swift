@@ -8,6 +8,25 @@ struct MenuView: View {
         NavigationStack {
             List {
                 Section {
+                    if let car = ParkingStore.shared.parkedCar {
+                        Button {
+                            dismiss()
+                            // Menü kapanınca açılsın; iki sayfa aynı anda açılıp kapanamıyor.
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(450))
+                                AppRouter.shared.showParkedCar = true
+                            }
+                        } label: {
+                            LabeledContent {
+                                Text(car.date.formatted(date: .omitted, time: .shortened))
+                            } label: {
+                                Label("Aracım nerede?", systemImage: "car.fill")
+                            }
+                        }
+                    } else {
+                        Label("Kayıtlı park yeri yok", systemImage: "car")
+                            .foregroundStyle(.secondary)
+                    }
                     NavigationLink("Gezi modu") {
                         OutingView { place in
                             dismiss()
@@ -169,6 +188,7 @@ struct SuggestionToggles: View {
 
     var body: some View {
         Toggle("Sabah kahvaltı önerisi", isOn: $settings.suggestBreakfast)
+        Toggle("Öğle yemeği önerisi", isOn: $settings.suggestLunch)
         Toggle("Akşam yemeği önerisi", isOn: $settings.suggestDinner)
         Toggle("Bu saatte sık gittiğim yere rota", isOn: $settings.suggestFrequentRoute)
         Toggle("Sık kullanılanlara ekleme sorusu", isOn: $settings.suggestFavorites)

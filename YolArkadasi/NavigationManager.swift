@@ -109,6 +109,11 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         onChange?()
     }
 
+    /// Bulunduğun yerden hedefe rota hesaplar, önizlemeyi değiştirmeden (kayıtlı rotalara eklemek için).
+    func routeForSaving(to place: Place, walking: Bool) async throws -> NavRoute {
+        try await calculateRoute(to: place, by: walking ? .walking : .automobile)
+    }
+
     /// Kayıtlı bir rotayı internet gerekmeden başlatır.
     func startSaved(_ saved: NavRoute, to place: Place) {
         end()
@@ -145,7 +150,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.distanceFilter = kCLDistanceFilterNone
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
-        TripRecorder.shared.begin(destination: destination?.name ?? "Hedef", walking: isWalking)
+        TripRecorder.shared.begin(destination: destination?.name ?? "Hedef", from: location, walking: isWalking)
         begin(route, intro: "Rota başladı.")
         if let activityState {
             LiveActivityController.shared.start(destination: destination?.name ?? "Hedef", state: activityState)

@@ -4,6 +4,8 @@ import Observation
 struct Trip: Codable, Identifiable {
     var id = UUID()
     var date: Date
+    /// Başlangıç noktasının adı (eski kayıtlarda yok).
+    var origin: String?
     var destination: String
     var distance: CLLocationDistance
     var duration: TimeInterval
@@ -39,10 +41,41 @@ final class TripRecorder {
     var totalDuration: TimeInterval { trips.reduce(0) { $0 + $1.duration } }
     var totalFuelCost: Double { trips.reduce(0) { $0 + ($1.fuelCost ?? 0) } }
 
-    func begin(destination: String, walking: Bool) {
+    func begin(destination: String, from start: CLLocation?, walking: Bool) {
         isWalking = walking
-        current = Trip(date: Date(), destination: destination, distance: 0, duration: 0, maxSpeedKmh: 0)
+        let trip = Trip(date: Date(), destination: destination, distance: 0, duration: 0, maxSpeedKmh: 0)
+        current = trip
         lastLocation = nil
+        guard let start else { return }
+        Task {
+            let name = await Self.name(of: start)
+            setOrigin(name, for: trip.id)
+        }
+    }
+
+    /// Ev, iş ya da sık kullanılan bir yerin yakınındaysa onun adı; değilse sokak / semt adı.
+    private static func name(of location: CLLocation) async -> String? {
+        let favorites = FavoritesStore.shared
+        let known = [favorites.home.map { ("Ev", $0) }, favorites.work.map { ("İş", $0) }].compactMap { $0 }
+            + favorites.favorites.map { ($0.name, $0) }
+        if let match = known.first(where: { $0.1.location.distance(from: location) < 150 }) {
+            return match.0
+        }
+        guard let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first else { return nil }
+        let parts = [placemark.thoroughfare ?? placemark.name, placemark.subLocality ?? placemark.locality]
+        let text = parts.compactMap { $0 }.joined(separator: ", ")
+        return text.isEmpty ? nil : text
+    }
+
+    /// Adres geç gelirse yolculuk bitmiş olabilir; o zaman geçmişteki kaydı güncelle.
+    private func setOrigin(_ name: String?, for id: UUID) {
+        guard let name else { return }
+        if current?.id == id {
+            current?.origin = name
+        } else if let index = trips.firstIndex(where: { $0.id == id }) {
+            trips[index].origin = name
+            save()
+        }
     }
 
     func add(_ location: CLLocation) {

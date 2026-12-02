@@ -12,7 +12,8 @@ enum OutingSuggester {
     enum Kind: String, CaseIterable, Identifiable {
         case tour = "Gezi"
         case breakfast = "Kahvaltı"
-        case dinner = "Akşam yemeği"
+        case lunch = "Öğle"
+        case dinner = "Akşam"
         var id: String { rawValue }
 
         /// Ayarlarda açık olanlar.
@@ -21,14 +22,21 @@ enum OutingSuggester {
             let settings = SettingsStore.shared
             return [.tour]
                 + (settings.suggestBreakfast ? [.breakfast] : [])
+                + (settings.suggestLunch ? [.lunch] : [])
                 + (settings.suggestDinner ? [.dinner] : [])
         }
 
-        /// Sabah kahvaltı, akşam yemek; diğer saatlerde gezi.
+        /// Yemek önerileri her gün farklı bir "günün önerisi" seçer.
+        var isMeal: Bool { self != .tour }
+
+        /// Sabah kahvaltı, öğlen ve akşam yemek; diğer saatlerde gezi.
         @MainActor
         static var forNow: Kind {
-            let hour = Calendar.current.component(.hour, from: Date())
+            let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+            let minutes = (now.hour ?? 0) * 60 + (now.minute ?? 0)
+            let hour = now.hour ?? 0
             if (6..<11).contains(hour), available.contains(.breakfast) { return .breakfast }
+            if (11 * 60 + 30..<14 * 60 + 30).contains(minutes), available.contains(.lunch) { return .lunch }
             if (17..<23).contains(hour), available.contains(.dinner) { return .dinner }
             return .tour
         }
@@ -95,6 +103,9 @@ enum OutingSuggester {
         case .breakfast:
             categories = [.cafe, .bakery]
             queries = ["kahvaltı", "serpme kahvaltı"]
+        case .lunch:
+            categories = [.restaurant, .cafe]
+            queries = ["lokanta", "esnaf lokantası", "öğle yemeği"]
         case .dinner:
             categories = [.restaurant]
             queries = ["restoran", "akşam yemeği"]
@@ -134,5 +145,62 @@ enum OutingSuggester {
         return unique.shuffled().prefix(10).sorted {
             ($0.placemark.location?.distance(from: location) ?? 0) < ($1.placemark.location?.distance(from: location) ?? 0)
         }
+    }
+
+    // MARK: - Günün önerisi (yemek)
+
+    /// Yemek türü için bugünün önerisi: gün içinde aynı kalır, son 7 günde önerilen ya da gidilen yeri tekrar etmez.
+    @MainActor
+    static func todaysPick(from items: [MKMapItem], kind: Kind, range: Range) -> MKMapItem? {
+        struct Stored: Codable { var date: Date; var place: Place }
+        let todayKey = "mealToday.\(kind).\(range)"
+        let now = Date()
+        if let data = UserDefaults.standard.data(forKey: todayKey),
+           let stored = try? JSONDecoder().decode(Stored.self, from: data),
+           Calendar.current.isDate(stored.date, inSameDayAs: now) {
+            return items.first { $0.name == stored.place.name } ?? stored.place.mapItem
+        }
+        var history = loadHistory(kind)
+        guard let name = choose(from: items.compactMap(\.name), history: history, now: now),
+              let item = items.first(where: { $0.name == name }) else { return nil }
+        history[name] = now
+        saveHistory(history, kind: kind)
+        if let data = try? JSONEncoder().encode(Stored(date: now, place: Place(item))) {
+            UserDefaults.standard.set(data, forKey: todayKey)
+        }
+        return item
+    }
+
+    /// Kullanıcı bir yemek yerine gidince: o yer de bir hafta önerilmesin.
+    @MainActor
+    static func remember(_ name: String, kind: Kind) {
+        guard kind.isMeal else { return }
+        var history = loadHistory(kind)
+        history[name] = Date()
+        saveHistory(history, kind: kind)
+    }
+
+    /// Son 7 günde önerilmemiş ilk yer; hepsi yakın zamanda önerildiyse en eskisi.
+    nonisolated static func choose(from names: [String], history: [String: Date], now: Date) -> String? {
+        let weekAgo = now.addingTimeInterval(-7 * 24 * 3600)
+        if let fresh = names.first(where: { (history[$0] ?? .distantPast) < weekAgo }) {
+            return fresh
+        }
+        return names.min { (history[$0] ?? .distantPast) < (history[$1] ?? .distantPast) }
+    }
+
+    private static func historyKey(_ kind: Kind) -> String { "mealHistory.\(kind)" }
+
+    @MainActor
+    private static func loadHistory(_ kind: Kind) -> [String: Date] {
+        let raw = UserDefaults.standard.dictionary(forKey: historyKey(kind)) as? [String: Double] ?? [:]
+        // 30 günden eski kayıtları at, liste şişmesin.
+        let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
+        return raw.mapValues { Date(timeIntervalSince1970: $0) }.filter { $0.value > cutoff }
+    }
+
+    @MainActor
+    private static func saveHistory(_ history: [String: Date], kind: Kind) {
+        UserDefaults.standard.set(history.mapValues(\.timeIntervalSince1970), forKey: historyKey(kind))
     }
 }

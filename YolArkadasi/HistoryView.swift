@@ -24,7 +24,10 @@ struct HistoryView: View {
                 }
                 ForEach(recorder.trips) { trip in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(trip.destination).font(.headline)
+                        Label(trip.origin ?? "Kayıtlı değil", systemImage: "circle.circle")
+                            .labelStyle(TripPointLabel(title: "Başlangıç"))
+                        Label(trip.destination, systemImage: "mappin.circle.fill")
+                            .labelStyle(TripPointLabel(title: "Bitiş"))
                         Text(trip.date.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -41,5 +44,20 @@ struct HistoryView: View {
             }
         }
         .navigationTitle("Yolculuk geçmişi")
+    }
+}
+
+/// "Başlangıç: Kadıköy" gibi; simge solda, başlık soluk.
+private struct TripPointLabel: LabelStyle {
+    let title: String
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.icon.foregroundStyle(Color.accentColor)
+            Text(title + ":").foregroundStyle(.secondary)
+            configuration.title.fontWeight(.semibold)
+        }
+        .font(.subheadline)
+        .lineLimit(1)
     }
 }

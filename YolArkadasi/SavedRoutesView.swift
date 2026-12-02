@@ -4,6 +4,7 @@ struct SavedRoutesView: View {
     /// Rota başlatılınca menüyü kapatmak için.
     let onStart: () -> Void
     @State private var store = SavedRoutesStore.shared
+    @State private var showAdd = false
 
     var body: some View {
         List {
@@ -29,9 +30,15 @@ struct SavedRoutesView: View {
         .overlay {
             if store.routes.isEmpty {
                 ContentUnavailableView("Kayıtlı rota yok", systemImage: "bookmark",
-                                       description: Text("Rota önizlemesinde yer işareti düğmesiyle kaydedebilirsin."))
+                                       description: Text("Sağ üstteki + ile ya da rota önizlemesindeki ••• menüsünden kaydedebilirsin."))
             }
         }
         .navigationTitle("Kayıtlı rotalar")
+        .toolbar {
+            Button("Rota ekle", systemImage: "plus") { showAdd = true }
+        }
+        .sheet(isPresented: $showAdd) {
+            AddPlaceView(purpose: .savedRoute)
+        }
     }
 }

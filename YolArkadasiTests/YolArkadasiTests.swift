@@ -149,3 +149,56 @@ struct NightModeTests {
         #expect(!NightMode.isDark(at: istanbul, date: utc("2026-12-21T07:00:00Z")))
     }
 }
+
+struct MealRotationTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let day: TimeInterval = 24 * 3600
+
+    @Test func skipsPlacesSuggestedThisWeek() {
+        let history = ["A": now.addingTimeInterval(-2 * day)]
+        #expect(OutingSuggester.choose(from: ["A", "B"], history: history, now: now) == "B")
+    }
+
+    @Test func repeatsAfterAWeek() {
+        let history = ["A": now.addingTimeInterval(-8 * day)]
+        #expect(OutingSuggester.choose(from: ["A", "B"], history: history, now: now) == "A")
+    }
+
+    @Test func fallsBackToOldestWhenAllRecent() {
+        let history = ["A": now.addingTimeInterval(-1 * day), "B": now.addingTimeInterval(-3 * day)]
+        #expect(OutingSuggester.choose(from: ["A", "B"], history: history, now: now) == "B")
+    }
+
+    @Test func emptyListHasNoPick() {
+        #expect(OutingSuggester.choose(from: [], history: [:], now: now) == nil)
+    }
+}
+
+struct JokeDestinationTests {
+    @Test func jokeWordsGetAQuip() {
+        #expect(JokeDestinations.quip(for: "Uzaya") != nil)
+        #expect(JokeDestinations.quip(for: "Fizan'a") != nil)
+        #expect(JokeDestinations.quip(for: "  DÜNYANIN SONUNA ") != nil)
+        #expect(JokeDestinations.quip(for: "Uzaklara") != nil)
+    }
+
+    @Test func realPlacesAreSearched() {
+        #expect(JokeDestinations.quip(for: "Fizan Kafe") == nil)
+        #expect(JokeDestinations.quip(for: "Ayazağa") == nil)
+        #expect(JokeDestinations.quip(for: "Kadıköy") == nil)
+    }
+}
+
+struct FavoriteMatchTests {
+    @Test func matchesStartOfNameOrWord() {
+        #expect(FavoritesStore.matches("Annemler", query: "annem"))
+        #expect(FavoritesStore.matches("Spor salonu", query: "salon"))
+        #expect(FavoritesStore.matches("İş", query: "is"))
+        #expect(FavoritesStore.matches("Ev", query: "EV"))
+    }
+
+    @Test func doesNotMatchMiddleOrEmpty() {
+        #expect(!FavoritesStore.matches("Annemler", query: "mler"))
+        #expect(!FavoritesStore.matches("Ev", query: "  "))
+    }
+}

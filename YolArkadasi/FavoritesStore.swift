@@ -45,13 +45,30 @@ final class FavoritesStore {
         save(favorites, "favorites")
     }
 
-    func removeFavorite(_ place: Place) {
-        favorites.removeAll { $0.id == place.id }
+    /// Aramada yazılanla eşleşen kayıtlı yerler: "ev", "iş" ya da sık kullanılanın adının başı ("ann" → Annemler).
+    func matches(_ query: String) -> [FavoriteMatch] {
+        let all = [home.map { FavoriteMatch(title: "Ev", icon: "house.fill", place: $0) },
+                   work.map { FavoriteMatch(title: "İş", icon: "briefcase.fill", place: $0) }].compactMap { $0 }
+            + favorites.map { FavoriteMatch(title: $0.name, icon: $0.symbol, place: $0) }
+        return all.filter { Self.matches($0.title, query: query) }
+    }
+
+    /// Adın kendisi ya da herhangi bir kelimesi yazılanla başlıyorsa eşleşir; Türkçe karakter ve büyük harf fark etmez.
+    nonisolated static func matches(_ name: String, query: String) -> Bool {
+        let key = JokeDestinations.normalized(query)
+        guard !key.isEmpty else { return false }
+        let normalizedName = JokeDestinations.normalized(name)
+        return normalizedName.hasPrefix(key) || normalizedName.split(separator: " ").contains { $0.hasPrefix(key) }
+    }
+
+    func setIcon(_ icon: String, for place: Place) {
+        guard let index = favorites.firstIndex(where: { $0.id == place.id }) else { return }
+        favorites[index].icon = icon
         save(favorites, "favorites")
     }
 
-    func removeFavorites(at offsets: IndexSet) {
-        favorites.remove(atOffsets: offsets)
+    func removeFavorite(_ place: Place) {
+        favorites.removeAll { $0.id == place.id }
         save(favorites, "favorites")
     }
 
@@ -110,4 +127,12 @@ final class FavoritesStore {
             defaults.removeObject(forKey: key)
         }
     }
+}
+
+/// Aramada eşleşen kayıtlı yer (Ev, İş ya da sık kullanılan).
+struct FavoriteMatch: Identifiable {
+    let title: String
+    let icon: String
+    let place: Place
+    var id: UUID { place.id }
 }

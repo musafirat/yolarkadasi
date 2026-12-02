@@ -1,11 +1,19 @@
 import SwiftUI
 
-/// Adres ya da yer adı yazarak sık kullanılanlara ekleme: ara, seç, adını ver, kaydet.
+/// Adres ya da yer adı yazarak ekleme: ara, seç, adını ver, kaydet.
+/// Sık kullanılanlara yer ya da kayıtlı rotalara bulunduğun yerden rota ekler.
 struct AddPlaceView: View {
+    enum Purpose { case favorite, savedRoute }
+    var purpose: Purpose = .favorite
+
+    @State private var walking = false
+    @State private var saving = false
+    @State private var routeFailed = false
     @State private var completer = SearchCompleter()
     @State private var query = ""
     @State private var selected: Place?
     @State private var name = ""
+    @State private var icon = "star.fill"
     @State private var notFound = false
     @Environment(\.dismiss) private var dismiss
 
@@ -15,6 +23,22 @@ struct AddPlaceView: View {
                 if let selected {
                     Section("Adı") {
                         TextField("ör. Annemler, Spor salonu", text: $name)
+                    }
+                    if purpose == .favorite {
+                        Section("Simge") {
+                            IconPicker(selection: $icon)
+                        }
+                    }
+                    if purpose == .savedRoute {
+                        Section {
+                            Picker("Ulaşım", selection: $walking) {
+                                Label("Araç", systemImage: "car.fill").tag(false)
+                                Label("Yürüyüş", systemImage: "figure.walk").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                        } footer: {
+                            Text("Rota bulunduğun yerden hesaplanır.")
+                        }
                     }
                     Section {
                         Text(selected.name)
@@ -50,20 +74,19 @@ struct AddPlaceView: View {
                     }
                 }
             }
-            .navigationTitle("Sık kullanılan ekle")
+            .navigationTitle(purpose == .favorite ? "Sık kullanılan ekle" : "Rota ekle")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Vazgeç") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Kaydet") {
-                        if let selected {
-                            FavoritesStore.shared.addFavorite(selected, name: name)
-                        }
-                        dismiss()
+                    if saving {
+                        ProgressView()
+                    } else {
+                        Button("Kaydet") { Task { await save() } }
+                            .disabled(selected == nil)
                     }
-                    .disabled(selected == nil)
                 }
             }
             .onChange(of: query) { _, text in
@@ -72,6 +95,29 @@ struct AddPlaceView: View {
             .alert("Bu yer bulunamadı.", isPresented: $notFound) {
                 Button("Tamam", role: .cancel) {}
             }
+            .alert("Rota hesaplanamadı. Konum iznini ve interneti kontrol et.", isPresented: $routeFailed) {
+                Button("Tamam", role: .cancel) {}
+            }
         }
+    }
+
+    private func save() async {
+        guard var place = selected else { return }
+        switch purpose {
+        case .favorite:
+            place.icon = icon
+            FavoritesStore.shared.addFavorite(place, name: name)
+        case .savedRoute:
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty { place.name = trimmed }
+            saving = true
+            defer { saving = false }
+            guard let route = try? await NavigationManager.shared.routeForSaving(to: place, walking: walking) else {
+                routeFailed = true
+                return
+            }
+            SavedRoutesStore.shared.save(route, to: place)
+        }
+        dismiss()
     }
 }
