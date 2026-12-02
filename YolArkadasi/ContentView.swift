@@ -22,11 +22,11 @@ struct ContentView: View {
             }
             if let car = parking.parkedCar {
                 Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
-                    .tint(.orange)
+                    .tint(Color("BrandNavy"))
             }
             if let route = nav.route {
                 MapPolyline(route.polyline)
-                    .stroke(.blue, lineWidth: 6)
+                    .stroke(Color("BrandCyan"), lineWidth: 6)
             }
         }
         .mapControls {
@@ -193,7 +193,7 @@ struct ContentView: View {
                     Label("Aracım", systemImage: "car.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .tint(Color("BrandNavy"))
             } else {
                 Button {
                     guard let location = nav.location else { return }
@@ -221,7 +221,7 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .foregroundStyle(.white)
-        .background(.blue)
+        .background(Color.accentColor)
     }
 
     private func formattedDistance(_ meters: CLLocationDistance) -> String {

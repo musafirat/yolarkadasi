@@ -178,7 +178,7 @@ private struct CarMapView: View {
             UserAnnotation()
             if let route = nav.route {
                 MapPolyline(route.polyline)
-                    .stroke(.blue, lineWidth: 8)
+                    .stroke(Color("BrandCyan"), lineWidth: 8)
             }
         }
     }
