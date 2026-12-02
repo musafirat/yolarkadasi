@@ -102,6 +102,7 @@ struct ContentView: View {
         } message: { place in
             Text("\(place.name), \(nav.destination?.name ?? "hedef") yolunda uğranacak durak olur.")
         }
+        .onOpenURL { QuickNavigation.handle($0) }
         .onChange(of: nav.route) { _, route in
             // Rota değiştiğinde (yeni hedef ya da yeniden hesaplama) kamerayı ayarla.
             guard let route else {
