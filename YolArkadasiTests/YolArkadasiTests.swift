@@ -149,3 +149,27 @@ struct NightModeTests {
         #expect(!NightMode.isDark(at: istanbul, date: utc("2026-12-21T07:00:00Z")))
     }
 }
+
+struct MealRotationTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let day: TimeInterval = 24 * 3600
+
+    @Test func skipsPlacesSuggestedThisWeek() {
+        let history = ["A": now.addingTimeInterval(-2 * day)]
+        #expect(OutingSuggester.choose(from: ["A", "B"], history: history, now: now) == "B")
+    }
+
+    @Test func repeatsAfterAWeek() {
+        let history = ["A": now.addingTimeInterval(-8 * day)]
+        #expect(OutingSuggester.choose(from: ["A", "B"], history: history, now: now) == "A")
+    }
+
+    @Test func fallsBackToOldestWhenAllRecent() {
+        let history = ["A": now.addingTimeInterval(-1 * day), "B": now.addingTimeInterval(-3 * day)]
+        #expect(OutingSuggester.choose(from: ["A", "B"], history: history, now: now) == "B")
+    }
+
+    @Test func emptyListHasNoPick() {
+        #expect(OutingSuggester.choose(from: [], history: [:], now: now) == nil)
+    }
+}

@@ -169,6 +169,7 @@ struct SuggestionToggles: View {
 
     var body: some View {
         Toggle("Sabah kahvaltı önerisi", isOn: $settings.suggestBreakfast)
+        Toggle("Öğle yemeği önerisi", isOn: $settings.suggestLunch)
         Toggle("Akşam yemeği önerisi", isOn: $settings.suggestDinner)
         Toggle("Bu saatte sık gittiğim yere rota", isOn: $settings.suggestFrequentRoute)
         Toggle("Sık kullanılanlara ekleme sorusu", isOn: $settings.suggestFavorites)

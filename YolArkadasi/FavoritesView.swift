@@ -19,8 +19,9 @@ struct FavoritesView: View {
                     Button {
                         onPick(place)
                     } label: {
-                        Label(place.name, systemImage: "star.fill").foregroundStyle(.primary)
+                        Label(place.name, systemImage: place.symbol).foregroundStyle(.primary)
                     }
+                    .contextMenu { IconMenu(place: place) }
                 }
                 .onDelete { store.removeFavorites(at: $0) }
             } header: {

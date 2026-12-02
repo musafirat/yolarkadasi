@@ -13,6 +13,7 @@ struct ContentView: View {
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
+    @State private var camera: MapCamera?
 
     @State private var query = ""
     @State private var results: [MKMapItem] = []
@@ -27,6 +28,9 @@ struct ContentView: View {
     @State private var showMenu = false
     @State private var showDeparturePlanner = false
     @State private var showAddPlace = false
+    /// "Yol üstü > Haritadan seç": sıradaki uzun basış ara durak olur.
+    @State private var pickingStopOnMap = false
+    @State private var showStopFavorites = false
     @State private var departures = DepartureScheduler.shared
     @State private var settings = SettingsStore.shared
     /// "Ev ekle" / "İş ekle"ye dokunulunca: sıradaki seçilen yer bu adrese kaydedilir.
@@ -61,6 +65,7 @@ struct ContentView: View {
             }
             .onMapCameraChange { context in
                 visibleRegion = context.region
+                camera = context.camera
             }
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.5)
@@ -71,6 +76,36 @@ struct ContentView: View {
                         dropPin(at: coordinate)
                     }
             )
+        }
+        .overlay(alignment: .trailing) { zoomButtons }
+    }
+
+    /// Yakınlaştır / uzaklaştır: sağ kenarda küçük dikey çift düğme.
+    private var zoomButtons: some View {
+        VStack(spacing: 0) {
+            Button { zoom(by: 0.5) } label: {
+                Image(systemName: "plus").frame(width: 40, height: 40)
+            }
+            .accessibilityLabel("Yakınlaştır")
+            Divider().frame(width: 28)
+            Button { zoom(by: 2) } label: {
+                Image(systemName: "minus").frame(width: 40, height: 40)
+            }
+            .accessibilityLabel("Uzaklaştır")
+        }
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.primary)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.trailing, 8)
+    }
+
+    private func zoom(by factor: Double) {
+        guard let camera else { return }
+        withAnimation {
+            position = .camera(MapCamera(centerCoordinate: camera.centerCoordinate,
+                                         distance: min(max(camera.distance * factor, 150), 20_000_000),
+                                         heading: camera.heading,
+                                         pitch: camera.pitch))
         }
     }
 
@@ -90,6 +125,9 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom) {
             if let route = nav.route {
                 VStack(spacing: 8) {
+                    if pickingStopOnMap {
+                        pickStopBanner
+                    }
                     if nav.suggestBreak {
                         breakBanner
                     }
@@ -118,7 +156,12 @@ struct ContentView: View {
         .sheet(item: $poiKind) { kind in
             POIListView(kind: kind) { place in
                 if kind == .fuel || kind == .charging { nav.fuelStops.insert(place.id) }
-                pick(place)
+                // Önizlemede yol üstü yer, hedefi değiştirmesin; ara durak olsun.
+                if nav.route != nil && !nav.isNavigating {
+                    addStop(place)
+                } else {
+                    pick(place)
+                }
             }
         }
         .sheet(isPresented: $showDeparturePlanner) {
@@ -137,6 +180,19 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAddPlace) {
             AddPlaceView()
+        }
+        .sheet(isPresented: $showStopFavorites) {
+            NavigationStack {
+                FavoritesView { place in
+                    showStopFavorites = false
+                    addStop(place)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Vazgeç") { showStopFavorites = false }
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showMenu) {
             MenuView()
@@ -270,7 +326,13 @@ struct ContentView: View {
             let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
             let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first
             let name = placemark?.name ?? placemark?.thoroughfare ?? "İşaretlenen yer"
-            pick(Place(name: name, coordinate: coordinate))
+            let place = Place(name: name, coordinate: coordinate)
+            if pickingStopOnMap {
+                pickingStopOnMap = false
+                addStop(place)
+            } else {
+                pick(place)
+            }
         }
     }
 
@@ -302,6 +364,11 @@ struct ContentView: View {
         guard nav.route == nil else { return }
         try? await nav.preview(to: place, by: .automobile)
         predicted = place
+    }
+
+    /// Rotaya, hedeften önce uğranacak durak ekler (önizlemede de yönlendirmede de).
+    private func addStop(_ place: Place) {
+        Task { await run { try await nav.addWaypoint(place) } }
     }
 
     private func run(_ action: () async throws -> Void) async {
@@ -416,10 +483,11 @@ struct ContentView: View {
                     Button {
                         pick(place)
                     } label: {
-                        Label(place.name, systemImage: "star.fill")
+                        Label(place.name, systemImage: place.symbol).lineLimit(1)
                     }
                     .buttonStyle(.borderedProminent)
                     .contextMenu {
+                        IconMenu(place: place)
                         Button("Sık kullanılanlardan çıkar", systemImage: "star.slash", role: .destructive) {
                             favorites.removeFavorite(place)
                         }
@@ -429,7 +497,7 @@ struct ContentView: View {
                     Button {
                         pick(place)
                     } label: {
-                        Label(place.name, systemImage: "clock")
+                        Label(place.name, systemImage: "clock").lineLimit(1)
                     }
                     .buttonStyle(.bordered)
                     .contextMenu { saveMenu(place) }
@@ -578,7 +646,7 @@ struct ContentView: View {
         }
     }
 
-    /// Altta tek satır: ikincil düğmeler solda, ana düğme (Başlat / Bitir) geniş ve sağda.
+    /// Altta tek satır: solda küçük simge düğmeler, sağda geniş ana düğme (Başlat / Bitir).
     private func routeActions(_ route: NavRoute) -> some View {
         HStack(spacing: 10) {
             if nav.isNavigating {
@@ -589,41 +657,28 @@ struct ContentView: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Varış saatini paylaş")
                 }
-                alongRouteMenu
+                Menu {
+                    alongRouteItems
+                } label: {
+                    Image(systemName: "mappin.and.ellipse").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Yol üstü durak ekle")
                 Button(role: .destructive) {
                     nav.end()
                 } label: {
-                    Text("Bitir").bold().frame(maxWidth: .infinity)
+                    Text("Bitir").bold().lineLimit(1).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             } else {
-                Button {
-                    if let destination = nav.destination {
-                        SavedRoutesStore.shared.save(route, to: destination)
-                        nav.say("Rota kaydedildi.")
-                    }
-                } label: {
-                    Image(systemName: "bookmark").frame(width: 24, height: 24)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Rotayı kaydet")
-                Button {
-                    showDeparturePlanner = true
-                } label: {
-                    Image(systemName: "clock").frame(width: 24, height: 24)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Daha sonra çık")
-                if nav.transportType != .walking {
-                    alongRouteMenu
-                }
+                previewMenu(route)
                 Button {
                     nav.start()
                     withAnimation {
                         position = .userLocation(followsHeading: true, fallback: .automatic)
                     }
                 } label: {
-                    Label("Başlat", systemImage: "location.fill").bold().frame(maxWidth: .infinity)
+                    Label("Başlat", systemImage: "location.fill").bold().lineLimit(1).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -631,21 +686,53 @@ struct ContentView: View {
         .controlSize(.large)
     }
 
-    /// Benzinlik, şarj, otopark ve yolda adres arama tek menüde.
-    private var alongRouteMenu: some View {
+    /// Önizlemede tek "•••" menüsü: kaydet, sonra çık ve yol üstü durak ekleme.
+    private func previewMenu(_ route: NavRoute) -> some View {
         Menu {
-            if nav.isNavigating {
-                Button("Adres ara", systemImage: "magnifyingglass") { searchWhileNavigating.toggle() }
+            Button("Rotayı kaydet", systemImage: "bookmark") {
+                if let destination = nav.destination {
+                    SavedRoutesStore.shared.save(route, to: destination)
+                    nav.say("Rota kaydedildi.")
+                }
             }
-            if nav.transportType != .walking {
-                Button("Benzinlik", systemImage: "fuelpump.fill") { poiKind = .fuel }
-                Button("Şarj istasyonu", systemImage: "bolt.car.fill") { poiKind = .charging }
-                Button("Otopark", systemImage: "parkingsign") { poiKind = .parking }
+            Button("Daha sonra çık", systemImage: "clock") { showDeparturePlanner = true }
+            Section("Yol üstü durak ekle") {
+                alongRouteItems
             }
         } label: {
-            Label("Yol üstü", systemImage: "mappin.and.ellipse")
+            Image(systemName: "ellipsis").frame(width: 24, height: 24)
         }
         .buttonStyle(.bordered)
+        .accessibilityLabel("Diğer seçenekler")
+    }
+
+    /// Yol üstü durak seçenekleri: harita, sık kullanılanlar, benzinlik, şarj, otopark ve yolda adres arama.
+    @ViewBuilder
+    private var alongRouteItems: some View {
+        Button("Haritadan seç", systemImage: "hand.tap") { pickingStopOnMap = true }
+        Button("Sık kullanılanlardan", systemImage: "star") { showStopFavorites = true }
+        if nav.isNavigating {
+            Button("Adres ara", systemImage: "magnifyingglass") { searchWhileNavigating.toggle() }
+        }
+        if nav.transportType != .walking {
+            Button("Benzinlik", systemImage: "fuelpump.fill") { poiKind = .fuel }
+            Button("Şarj istasyonu", systemImage: "bolt.car.fill") { poiKind = .charging }
+            Button("Otopark", systemImage: "parkingsign") { poiKind = .parking }
+        }
+    }
+
+    /// "Haritadan seç" açıkken: ne yapılacağını söyler, vazgeçilebilir.
+    private var pickStopBanner: some View {
+        HStack {
+            Label("Durak için haritada bir yere uzun bas", systemImage: "hand.tap")
+                .font(.subheadline)
+            Spacer()
+            Button("Vazgeç") { pickingStopOnMap = false }
+                .font(.subheadline.bold())
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal)
     }
 
     private func routeSummary(_ route: NavRoute) -> some View {

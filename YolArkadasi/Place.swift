@@ -7,6 +7,18 @@ struct Place: Codable, Hashable, Identifiable {
     var name: String
     var latitude: Double
     var longitude: Double
+    /// Sık kullanılanlarda gösterilen simge (SF Symbols adı). Seçilmemişse yıldız.
+    var icon: String?
+
+    var symbol: String { icon ?? "star.fill" }
+
+    /// Sık kullanılanlar için seçilebilen simgeler.
+    static let iconChoices = [
+        "star.fill", "heart.fill", "house.fill", "building.2.fill", "graduationcap.fill",
+        "cart.fill", "fork.knife", "cup.and.saucer.fill", "dumbbell.fill", "cross.case.fill",
+        "figure.and.child.holdinghands", "tree.fill", "beach.umbrella.fill", "car.fill",
+        "fuelpump.fill", "airplane", "building.columns.fill", "pawprint.fill"
+    ]
 
     init(name: String, coordinate: CLLocationCoordinate2D) {
         self.name = name

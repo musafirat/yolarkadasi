@@ -22,6 +22,7 @@ final class SettingsStore {
 
     // Öneri özellikleri (ayarlardan açılıp kapanır, varsayılan açık).
     var suggestBreakfast: Bool { didSet { defaults.set(suggestBreakfast, forKey: "suggestBreakfast") } }
+    var suggestLunch: Bool { didSet { defaults.set(suggestLunch, forKey: "suggestLunch") } }
     var suggestDinner: Bool { didSet { defaults.set(suggestDinner, forKey: "suggestDinner") } }
     var suggestFrequentRoute: Bool { didSet { defaults.set(suggestFrequentRoute, forKey: "suggestFrequentRoute") } }
     var suggestFavorites: Bool { didSet { defaults.set(suggestFavorites, forKey: "suggestFavorites") } }
@@ -68,6 +69,7 @@ final class SettingsStore {
         selectedParkingOperators = Set(defaults.stringArray(forKey: "selectedParkingOperators") ?? [])
         let flag = { (key: String) in UserDefaults.standard.object(forKey: key) as? Bool ?? true }
         suggestBreakfast = flag("suggestBreakfast")
+        suggestLunch = flag("suggestLunch")
         suggestDinner = flag("suggestDinner")
         suggestFrequentRoute = flag("suggestFrequentRoute")
         suggestFavorites = flag("suggestFavorites")

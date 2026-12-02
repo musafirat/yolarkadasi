@@ -45,6 +45,12 @@ final class FavoritesStore {
         save(favorites, "favorites")
     }
 
+    func setIcon(_ icon: String, for place: Place) {
+        guard let index = favorites.firstIndex(where: { $0.id == place.id }) else { return }
+        favorites[index].icon = icon
+        save(favorites, "favorites")
+    }
+
     func removeFavorite(_ place: Place) {
         favorites.removeAll { $0.id == place.id }
         save(favorites, "favorites")
