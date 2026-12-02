@@ -95,7 +95,7 @@ final class SpeedMonitor {
 
     private func refreshLimit(at location: CLLocation) {
         let moved = lastLimitQuery.map { location.distance(from: $0) } ?? .greatestFiniteMagnitude
-        guard !isQueryingLimit, moved > 300 || Date().timeIntervalSince(lastLimitQueryDate) > 30 else { return }
+        guard !isQueryingLimit, moved > 500 || Date().timeIntervalSince(lastLimitQueryDate) > 60 else { return }
         isQueryingLimit = true
         lastLimitQuery = location
         lastLimitQueryDate = Date()

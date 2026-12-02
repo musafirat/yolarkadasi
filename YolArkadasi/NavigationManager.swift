@@ -27,6 +27,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var announcedApproach = false
     @ObservationIgnored private var isRerouting = false
     @ObservationIgnored private var lastReroute = Date.distantPast
+    @ObservationIgnored private var lastOffRouteCheck = Date.distantPast
 
     /// Asıl hedef (son durak).
     var destination: Place? { stops.last }
@@ -53,7 +54,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private override init() {
         super.init()
         locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        useIdleAccuracy()
         locationManager.activityType = .automotiveNavigation
         locationManager.requestWhenInUseAuthorization()
     }
@@ -102,6 +103,9 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         guard let route, !route.steps.isEmpty else { return }
         isNavigating = true
         locationManager.activityType = isWalking ? .fitness : .automotiveNavigation
+        // Pil: en yüksek hassasiyet sadece yönlendirme sırasında.
+        locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        locationManager.distanceFilter = kCLDistanceFilterNone
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
         TripRecorder.shared.begin(destination: destination?.name ?? "Hedef")
@@ -115,12 +119,19 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     func end() {
         isNavigating = false
         locationManager.allowsBackgroundLocationUpdates = false
+        useIdleAccuracy()
         route = nil
         stops = []
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
         LiveActivityController.shared.end()
         onChange?()
+    }
+
+    /// Yönlendirme yokken haritada konum göstermek için yeterli, GPS'i yormayan ayar.
+    private func useIdleAccuracy() {
+        locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        locationManager.distanceFilter = 15
     }
 
     private func calculateRoute(to place: Place, by transportType: MKDirectionsTransportType) async throws -> NavRoute {
@@ -216,8 +227,12 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             announcedApproach = true
             speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
         } else if location.horizontalAccuracy < 50,
-                  Self.distance(from: location, to: route.polyline) > (isWalking ? 40 : 60) {
-            reroute()
+                  Date().timeIntervalSince(lastOffRouteCheck) > 3 {
+            // Rota çizgisini taramak uzun rotalarda pahalı; 3 saniyede bir yeterli.
+            lastOffRouteCheck = Date()
+            if Self.distance(from: location, to: route.polyline) > (isWalking ? 40 : 60) {
+                reroute()
+            }
         }
         if let activityState { LiveActivityController.shared.update(activityState) }
         onChange?()
