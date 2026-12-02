@@ -26,40 +26,57 @@ struct ContentView: View {
     @State private var poiKind: POIKind?
     @State private var showMenu = false
     @State private var showDeparturePlanner = false
+    @State private var showAddPlace = false
     @State private var departures = DepartureScheduler.shared
     @State private var settings = SettingsStore.shared
     /// "Ev ekle" / "İş ekle"ye dokunulunca: sıradaki seçilen yer bu adrese kaydedilir.
     @State private var settingSlot: String?
     @FocusState private var searchFocused: Bool
 
-    /// Harita, paneller ve sayfalar. (Derleyici tek uzun zincirde zorlandığı için gövde ikiye bölündü.)
+    /// Harita. Uzun basılan noktaya "buraya git".
+    private var mapLayer: some View {
+        MapReader { proxy in
+            Map(position: $position) {
+                UserAnnotation()
+                ForEach(nav.stops) { stop in
+                    Marker(stop.name, coordinate: stop.coordinate)
+                }
+                if let car = parking.parkedCar {
+                    Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
+                        .tint(Color("BrandBronze"))
+                }
+                ForEach(nav.alternatives.filter { $0 !== nav.route }, id: \.distance) { option in
+                    MapPolyline(option.polyline)
+                        .stroke(Color.gray.opacity(0.6), lineWidth: 5)
+                }
+                if let route = nav.route {
+                    MapPolyline(route.polyline)
+                        .stroke(Color("BrandCyan"), lineWidth: 6)
+                }
+            }
+            .mapControls {
+                MapUserLocationButton()
+                MapCompass()
+                MapScaleView()
+            }
+            .onMapCameraChange { context in
+                visibleRegion = context.region
+            }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.5)
+                    .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+                    .onEnded { value in
+                        guard case .second(true, let drag?) = value,
+                              let coordinate = proxy.convert(drag.location, from: .local) else { return }
+                        dropPin(at: coordinate)
+                    }
+            )
+        }
+    }
+
+    /// Harita, paneller ve sayfalar. (Derleyici tek uzun zincirde zorlandığı için gövde parçalara bölündü.)
     private var mainView: some View {
-        Map(position: $position) {
-            UserAnnotation()
-            ForEach(nav.stops) { stop in
-                Marker(stop.name, coordinate: stop.coordinate)
-            }
-            if let car = parking.parkedCar {
-                Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
-                    .tint(Color("BrandBronze"))
-            }
-            ForEach(nav.alternatives.filter { $0 !== nav.route }, id: \.distance) { option in
-                MapPolyline(option.polyline)
-                    .stroke(Color.gray.opacity(0.6), lineWidth: 5)
-            }
-            if let route = nav.route {
-                MapPolyline(route.polyline)
-                    .stroke(Color("BrandCyan"), lineWidth: 6)
-            }
-        }
-        .mapControls {
-            MapUserLocationButton()
-            MapCompass()
-            MapScaleView()
-        }
-        .onMapCameraChange { context in
-            visibleRegion = context.region
-        }
+        mapLayer
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {
                 if let step = nav.upcomingStep {
@@ -118,6 +135,9 @@ struct ContentView: View {
         )) {
             FuelLogView()
         }
+        .sheet(isPresented: $showAddPlace) {
+            AddPlaceView()
+        }
         .sheet(isPresented: $showMenu) {
             MenuView()
         }
@@ -175,9 +195,17 @@ struct ContentView: View {
             guard navigating else { return }
             withAnimation { position = .userLocation(followsHeading: true, fallback: .automatic) }
         }
-        .task { await suggestFrequentDestination() }
+        .task {
+            await suggestFrequentDestination()
+            await refreshFuelPrices()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await suggestFrequentDestination() } }
+            if phase == .active {
+                Task {
+                    await suggestFrequentDestination()
+                    await refreshFuelPrices()
+                }
+            }
         }
         .onChange(of: query) { _, text in
             results = []
@@ -234,6 +262,29 @@ struct ContentView: View {
         } else {
             Task { await run { try await nav.preview(to: place, by: transportType) } }
         }
+    }
+
+    /// Haritada uzun basılan nokta: adını bul, sonra seçilmiş yer gibi davran (rota önizleme / ara nokta / ev-iş kaydı).
+    private func dropPin(at coordinate: CLLocationCoordinate2D) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Task {
+            let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first
+            let name = placemark?.name ?? placemark?.thoroughfare ?? "İşaretlenen yer"
+            pick(Place(name: name, coordinate: coordinate))
+        }
+    }
+
+    /// Araç varsa, bulunduğun ilin güncel akaryakıt fiyatlarını arka planda tazeler (6 saatte bir).
+    private func refreshFuelPrices() async {
+        guard !VehicleStore.shared.vehicles.isEmpty else { return }
+        var location = nav.location
+        for _ in 0..<10 where location == nil {
+            try? await Task.sleep(for: .milliseconds(500))
+            location = nav.location
+        }
+        guard let location else { return }
+        await VehicleStore.shared.refreshLivePrices(near: location)
     }
 
     /// Uygulama açılınca, bu saatlerde sık gidilen bir yer varsa rotasını hazır gösterir.
@@ -355,6 +406,13 @@ struct ContentView: View {
             HStack {
                 favoriteChip("Ev", systemImage: "house.fill", place: favorites.home)
                 favoriteChip("İş", systemImage: "briefcase.fill", place: favorites.work)
+                Button {
+                    showAddPlace = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Sık kullanılan ekle")
                 ForEach(favorites.favorites) { place in
                     Button {
                         pick(place)
@@ -758,11 +816,23 @@ struct ContentView: View {
     // MARK: - Yönlendirme
 
     private func maneuverBanner(_ step: NavRoute.Step) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(formattedDistance(nav.distanceToManeuver))
-                .font(.title.bold())
-            Text(step.instructions)
-                .font(.title3)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(formattedDistance(nav.distanceToManeuver))
+                    .font(.title.bold())
+                Text(step.instructions)
+                    .font(.title3)
+            }
+            Spacer()
+            Button {
+                nav.setMuted(!settings.voiceMuted)
+            } label: {
+                Image(systemName: settings.voiceMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.title2)
+                    .frame(width: 48, height: 48)
+                    .background(.white.opacity(0.2), in: Circle())
+            }
+            .accessibilityLabel(settings.voiceMuted ? "Sesi aç" : "Sesi kapat")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

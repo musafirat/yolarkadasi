@@ -4,6 +4,7 @@ import SwiftUI
 struct FavoritesView: View {
     let onPick: (Place) -> Void
     @State private var store = FavoritesStore.shared
+    @State private var showAdd = false
 
     var body: some View {
         List {
@@ -25,10 +26,18 @@ struct FavoritesView: View {
             } header: {
                 Text("Sık kullanılanlar")
             } footer: {
-                Text("Eklemek için bir arama sonucuna ya da son gidilen bir yere uzun bas. Bir yere ikinci kez gidince uygulama da sorar.")
+                Text("Sağ üstteki + ile adres yazarak ekleyebilirsin. Arama sonucuna ya da son gidilen bir yere uzun basarak da eklenir. Bir yere ikinci kez gidince uygulama da sorar.")
             }
         }
         .navigationTitle("Sık kullanılanlar")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Ekle", systemImage: "plus") { showAdd = true }
+            }
+        }
+        .sheet(isPresented: $showAdd) {
+            AddPlaceView()
+        }
     }
 
     @ViewBuilder

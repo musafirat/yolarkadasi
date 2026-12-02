@@ -5,6 +5,8 @@ struct VehicleView: View {
     @Bindable private var store = VehicleStore.shared
     @State private var editing: Vehicle?
     @State private var showFuelLog = false
+    @State private var refreshing = false
+    @State private var refreshFailed = false
 
     var body: some View {
         List {
@@ -63,19 +65,47 @@ struct VehicleView: View {
             }
             Section {
                 ForEach(FuelType.allCases) { fuel in
-                    LabeledContent("\(fuel.title) (₺/\(fuel.unit))") {
-                        TextField("Fiyat", value: Binding(
-                            get: { store.price(for: fuel) },
-                            set: { store.setPrice($0, for: fuel) }
-                        ), format: .number)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent("\(fuel.title) (₺/\(fuel.unit))") {
+                            TextField("Gir", value: Binding(
+                                get: { store.price(for: fuel) },
+                                set: { store.setPrice($0, for: fuel) }
+                            ), format: .number.precision(.fractionLength(0...2)))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                        }
+                        if let note = sourceNote(fuel) {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                }
+                Button {
+                    Task {
+                        refreshing = true
+                        refreshFailed = false
+                        if let location = NavigationManager.shared.location {
+                            refreshFailed = !(await store.refreshLivePrices(near: location, force: true))
+                        } else {
+                            refreshFailed = true
+                        }
+                        refreshing = false
+                    }
+                } label: {
+                    HStack {
+                        Label("Güncel fiyatları al", systemImage: "arrow.clockwise")
+                        if refreshing { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(refreshing)
+                if refreshFailed {
+                    Text("Güncel fiyat alınamadı. İnternet ve konum açık mı? Fiyatı elle de yazabilirsin.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
             } header: {
                 Text("Yakıt fiyatları")
             } footer: {
-                Text("Pompadaki güncel fiyatı yazarsan tahmin daha doğru olur.")
+                Text("Benzin, dizel ve LPG fiyatları bulunduğun ilin Opet fiyat listesinden günde birkaç kez kendiliğinden alınır. Elle yazdığın ya da dolumda ödediğin fiyat daha yeniyse o kullanılır. Elektrik fiyatını kendin gir.")
             }
         }
         .navigationTitle("Aracım ve yakıt")
@@ -141,6 +171,20 @@ private struct VehicleEditor: View {
             TextField("-", value: value, format: .number)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+extension VehicleView {
+    fileprivate func sourceNote(_ fuel: FuelType) -> String? {
+        switch store.priceSource(for: fuel) {
+        case .live:
+            let when = store.liveDate.map { $0.formatted(.relative(presentation: .named)) } ?? ""
+            return "Opet \(store.liveProvince ?? "") · \(when)"
+        case .manual:
+            return "Senin girdiğin / ödediğin fiyat"
+        case nil:
+            return "Fiyat yok: tahminde sadece litre gösterilir"
         }
     }
 }

@@ -38,8 +38,16 @@ final class SettingsStore {
 
     /// 2 saatten uzun sürüşte mola önerisi.
     var breakReminder: Bool { didSet { defaults.set(breakReminder, forKey: "breakReminder") } }
-    /// Gün batımından sonra koyu tema; kapalıysa telefonun ayarı geçerli.
-    var autoNightMode: Bool { didSet { defaults.set(autoNightMode, forKey: "autoNightMode") } }
+    /// Tema: gün batımına göre otomatik, hep koyu, hep açık ya da telefonun ayarı.
+    var nightMode: NightModeSetting {
+        didSet {
+            defaults.set(nightMode.rawValue, forKey: "nightMode")
+            Appearance.apply()
+        }
+    }
+
+    /// Sesli yönlendirme kapalı mı (SpeechGuide aynı anahtarı okur).
+    var voiceMuted: Bool { didSet { defaults.set(voiceMuted, forKey: "voiceMuted") } }
 
     /// İlk açılış izin rehberi tamamlandı mı.
     var onboardingDone: Bool { didSet { defaults.set(onboardingDone, forKey: "onboardingDone") } }
@@ -71,8 +79,11 @@ final class SettingsStore {
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")
-        autoNightMode = flag("autoNightMode")
+        // Eski "Gün batımında gece modu" anahtarı kapalıysa telefonun ayarıyla başla.
+        nightMode = UserDefaults.standard.string(forKey: "nightMode").flatMap(NightModeSetting.init)
+            ?? (flag("autoNightMode") ? .auto : .system)
         onboardingDone = UserDefaults.standard.bool(forKey: "onboardingDone")
+        voiceMuted = UserDefaults.standard.bool(forKey: "voiceMuted")
         autoParking = flag("autoParking")
     }
 

@@ -3,22 +3,22 @@ import SwiftUI
 @main
 struct YolArkadasiApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-
-    @State private var isDark = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(SettingsStore.shared.autoNightMode && isDark ? .dark : nil)
                 .task {
-                    // Gece modu: 5 dakikada bir güneşin konumuna bak (pil için seyrek).
+                    // Gece modu: dakikada bir güneşin konumuna bak (hesap ucuz, internet gerekmez).
+                    // Konum henüz yoksa birkaç saniyede bir tekrar dene.
                     while !Task.isCancelled {
-                        if let coordinate = NavigationManager.shared.location?.coordinate {
-                            isDark = NightMode.isDark(at: coordinate)
-                        }
-                        try? await Task.sleep(for: .seconds(NavigationManager.shared.location == nil ? 10 : 300))
+                        Appearance.apply()
+                        try? await Task.sleep(for: .seconds(NavigationManager.shared.location == nil ? 3 : 60))
                     }
                 }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Appearance.apply() }
         }
     }
 }

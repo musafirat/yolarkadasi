@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import UIKit
 
 /// Güneşin ufkun altında olup olmadığını konuma göre hesaplar (internet gerekmez, ±birkaç dakika hassas).
 enum NightMode {
@@ -19,5 +20,44 @@ enum NightMode {
 
         let elevation = asin(sin(latitude) * sin(declination) + cos(latitude) * cos(declination) * cos(hourAngle))
         return elevation * 180 / .pi < -0.833
+    }
+}
+
+enum NightModeSetting: String, CaseIterable, Identifiable {
+    case auto, dark, light, system
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .auto: "Otomatik (gün batımı)"
+        case .dark: "Hep koyu"
+        case .light: "Hep açık"
+        case .system: "Telefonun ayarı"
+        }
+    }
+}
+
+/// Seçilen temayı tüm pencerelere uygular. `overrideUserInterfaceStyle` sayfalar (sheet) dahil
+/// her yerde tutarlı çalışır; SwiftUI'nin `preferredColorScheme(nil)` dönüşündeki takılmalar olmaz.
+@MainActor
+enum Appearance {
+    static func apply() {
+        let style: UIUserInterfaceStyle
+        switch SettingsStore.shared.nightMode {
+        case .dark: style = .dark
+        case .light: style = .light
+        case .system: style = .unspecified
+        case .auto:
+            if let coordinate = NavigationManager.shared.location?.coordinate {
+                style = NightMode.isDark(at: coordinate) ? .dark : .light
+            } else {
+                style = .unspecified
+            }
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows where window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
     }
 }
