@@ -27,6 +27,11 @@ final class SettingsStore {
     var suggestFavorites: Bool { didSet { defaults.set(suggestFavorites, forKey: "suggestFavorites") } }
     var showWeekendTourButton: Bool { didSet { defaults.set(showWeekendTourButton, forKey: "showWeekendTourButton") } }
 
+    // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).
+    var navShowFuel: Bool { didSet { defaults.set(navShowFuel, forKey: "navShowFuel") } }
+    var navShowSpeed: Bool { didSet { defaults.set(navShowSpeed, forKey: "navShowSpeed") } }
+    var navShowRadarButton: Bool { didSet { defaults.set(navShowRadarButton, forKey: "navShowRadarButton") } }
+
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -40,6 +45,10 @@ final class SettingsStore {
         suggestFrequentRoute = flag("suggestFrequentRoute")
         suggestFavorites = flag("suggestFavorites")
         showWeekendTourButton = flag("showWeekendTourButton")
+        // Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı.
+        navShowFuel = UserDefaults.standard.object(forKey: "navShowFuel") as? Bool ?? false
+        navShowSpeed = flag("navShowSpeed")
+        navShowRadarButton = flag("navShowRadarButton")
     }
 
     func toggleFuelBrand(_ brand: String) {

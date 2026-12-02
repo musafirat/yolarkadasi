@@ -64,7 +64,8 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom) {
             if let route = nav.route {
                 VStack(spacing: 8) {
-                    if nav.isNavigating && nav.transportType != .walking {
+                    if nav.isNavigating && nav.transportType != .walking
+                        && (SettingsStore.shared.navShowSpeed || SettingsStore.shared.navShowRadarButton) {
                         speedRow
                     }
                     routePanel(route)
@@ -497,6 +498,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 if nav.transportType != .walking,
+                   !nav.isNavigating || SettingsStore.shared.navShowFuel,
                    let estimate = VehicleStore.shared.estimate(distance: nav.isNavigating ? nav.remainingDistance : route.distance) {
                     Label(estimate.text, systemImage: "fuelpump.fill")
                         .font(.subheadline)
@@ -532,18 +534,22 @@ struct ContentView: View {
 
     private var speedRow: some View {
         HStack(alignment: .bottom) {
-            SpeedView()
-            Spacer()
-            Button {
-                guard let location = nav.location else { return }
-                SpeedMonitor.shared.addUserCamera(at: location.coordinate)
-                nav.say("Radar noktası kaydedildi.")
-            } label: {
-                Label("Radar ekle", systemImage: "camera.metering.center.weighted")
+            if SettingsStore.shared.navShowSpeed {
+                SpeedView()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .background(.regularMaterial, in: Capsule())
+            Spacer()
+            if SettingsStore.shared.navShowRadarButton {
+                Button {
+                    guard let location = nav.location else { return }
+                    SpeedMonitor.shared.addUserCamera(at: location.coordinate)
+                    nav.say("Radar noktası kaydedildi.")
+                } label: {
+                    Label("Radar ekle", systemImage: "camera.metering.center.weighted")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .background(.regularMaterial, in: Capsule())
+            }
         }
         .padding(.horizontal)
     }
