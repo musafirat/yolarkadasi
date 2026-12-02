@@ -91,9 +91,12 @@ struct ContentView: View {
                 .submitLabel(.search)
                 .onSubmit { Task { await search() } }
 
-            Picker("Ulaşım", selection: $transportType) {
-                Label("Araç", systemImage: "car.fill").tag(MKDirectionsTransportType.automobile)
-                Label("Yürüyüş", systemImage: "figure.walk").tag(MKDirectionsTransportType.walking)
+            Picker("Ulaşım", selection: Binding(
+                get: { transportType == .walking },
+                set: { transportType = $0 ? .walking : .automobile }
+            )) {
+                Label("Araç", systemImage: "car.fill").tag(false)
+                Label("Yürüyüş", systemImage: "figure.walk").tag(true)
             }
             .pickerStyle(.segmented)
 
