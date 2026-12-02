@@ -26,6 +26,10 @@ object Settings {
     /** Aynı yere ikinci kez gidince "sık kullanılanlara ekleyeyim mi?" sorusu. */
     val suggestFavorites = Flag("suggestFavorites", true)
 
+    /** Araçtan inince park yerini kaydet, 200 m kala haber ver. İzin gerektirdiği için ilk açılışta sorulur. */
+    val autoParking = Flag("autoParking", false)
+    val parkingAsked = Flag("parkingAsked", false)
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     }

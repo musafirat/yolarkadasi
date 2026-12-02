@@ -59,4 +59,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.maplibre.gl:android-sdk:11.5.2")
+    // Yalnızca park algılama için: hareket algılama ve 200 m bölgesi (pil dostu).
+    implementation("com.google.android.gms:play-services-location:21.3.0")
 }
