@@ -195,6 +195,12 @@ struct ContentView: View {
         .onChange(of: favorites.suggestion) { _, place in
             suggestionName = place?.name ?? ""
         }
+        .alert(router.notice ?? "", isPresented: Binding(
+            get: { router.notice != nil },
+            set: { if !$0 { router.notice = nil } }
+        )) {
+            Button("Tamam", role: .cancel) {}
+        }
         .alert(errorMessage ?? "", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }

@@ -23,7 +23,7 @@ struct SavedRoutesView: View {
                 }
                 .onDelete { store.delete(at: $0) }
             } footer: {
-                Text("Kayıtlı rotada sesli yönlendirme internetsiz çalışır. Haritanın da internetsiz görünmesi için bölgeyi Apple Haritalar'dan çevrimdışı indir. Rotanın başlangıcından uzaktaysan yeniden hesaplama internet ister.")
+                Text("Kayıtlı rotada sesli yönlendirme internetsiz çalışır. Harita görüntüsü iOS'un önbelleğinden gelir; daha önce görmediğin bölgede internet gerekebilir. Rotadan çıkarsan yeniden hesaplama da internet ister.")
             }
         }
         .overlay {
