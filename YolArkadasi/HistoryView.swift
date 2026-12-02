@@ -13,6 +13,9 @@ struct HistoryView: View {
                 if recorder.totalDuration > 0 {
                     LabeledContent("Ortalama hız", value: "\(Int((recorder.totalDistance / recorder.totalDuration * 3.6).rounded())) km/s")
                 }
+                if recorder.totalFuelCost > 0 {
+                    LabeledContent("Tahmini yakıt", value: "\(recorder.totalFuelCost.formatted(.number.precision(.fractionLength(0)))) ₺")
+                }
             }
             Section("Yolculuklar") {
                 if recorder.trips.isEmpty {
@@ -27,6 +30,11 @@ struct HistoryView: View {
                             .foregroundStyle(.secondary)
                         Text("\(formattedDistance(trip.distance)) · \(formattedTime(trip.duration)) · ort. \(trip.averageSpeedKmh) km/s · en yüksek \(trip.maxSpeedKmh) km/s")
                             .font(.caption)
+                        if let cost = trip.fuelCost {
+                            Text("Tahmini yakıt \(cost.formatted(.number.precision(.fractionLength(0)))) ₺")
+                                .font(.caption)
+                                .foregroundStyle(Color("BrandBronze"))
+                        }
                     }
                 }
                 .onDelete { recorder.delete(at: $0) }

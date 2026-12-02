@@ -30,6 +30,9 @@ struct MenuView: View {
                     SuggestionToggles()
                 }
                 Section("Ayarlar") {
+                    NavigationLink("Aracım ve yakıt") {
+                        VehicleView()
+                    }
                     NavigationLink("Akaryakıt markalarım") {
                         BrandPickerView(kind: .fuel)
                     }

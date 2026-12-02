@@ -108,7 +108,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.distanceFilter = kCLDistanceFilterNone
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
-        TripRecorder.shared.begin(destination: destination?.name ?? "Hedef")
+        TripRecorder.shared.begin(destination: destination?.name ?? "Hedef", walking: isWalking)
         begin(route, intro: "Rota başladı.")
         if let activityState {
             LiveActivityController.shared.start(destination: destination?.name ?? "Hedef", state: activityState)
