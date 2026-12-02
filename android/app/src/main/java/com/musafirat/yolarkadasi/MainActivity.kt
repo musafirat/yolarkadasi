@@ -42,6 +42,10 @@ class MainActivity : ComponentActivity() {
 
     /** Park bildirimindeki "Fotoğraf çek" düğmesi. */
     private fun handle(intent: Intent?) {
+        intent?.getStringExtra(QuickActions.EXTRA_GO)?.let {
+            intent.removeExtra(QuickActions.EXTRA_GO)
+            QuickActions.pending = it
+        }
         if (intent?.getBooleanExtra(ParkingDetector.EXTRA_TAKE_PHOTO, false) == true) {
             intent.removeExtra(ParkingDetector.EXTRA_TAKE_PHOTO)
             ParkingStore.requestPhoto = true
@@ -52,6 +56,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         NavigationManager.setAppVisible(true)
         ParkingDetector.start(this)
+        QuickActions.updateShortcuts(this)
     }
 
     override fun onStop() {

@@ -38,6 +38,17 @@
             android:foregroundServiceType="location" />
 
         <receiver
+            android:name=".QuickWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_info" />
+        </receiver>
+
+        <receiver
             android:name=".parking.ParkingReceiver"
             android:exported="false" />
 

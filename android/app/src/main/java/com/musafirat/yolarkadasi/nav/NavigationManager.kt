@@ -18,6 +18,8 @@ import com.musafirat.yolarkadasi.NavRoute
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.net.Router
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Predictor
+import com.musafirat.yolarkadasi.store.Trips
 import com.musafirat.yolarkadasi.store.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,7 +135,17 @@ object NavigationManager {
         // Pil: en sık konum güncellemesi yalnızca yönlendirme sırasında.
         listen()
         ContextCompat.startForegroundService(context, Intent(context, NavigationService::class.java))
+        Trips.begin(destination?.name ?: "Hedef", isWalking)
         begin(route, "Rota başladı.")
+    }
+
+    /** Kayıtlı bir rotayı internet gerekmeden başlatır. */
+    fun startSaved(saved: NavRoute, place: Place) {
+        end()
+        isWalking = saved.isWalking
+        stops = listOf(place)
+        route = saved
+        start()
     }
 
     /** Yönlendirmeyi bitirir ve rotayı temizler. */
@@ -144,6 +156,7 @@ object NavigationManager {
         stops = emptyList()
         alternatives = emptyList()
         SpeedMonitor.reset()
+        Trips.finish()
         if (wasNavigating) {
             context.stopService(Intent(context, NavigationService::class.java))
             listen()
@@ -174,7 +187,10 @@ object NavigationManager {
             val arrived = destination
             speech.speak("Hedefe ulaştınız.")
             end()
-            arrived?.let { Favorites.recordArrival(it) }
+            arrived?.let {
+                Favorites.recordArrival(it)
+                Predictor.record(it)
+            }
             return
         }
         stops = stops.drop(1)
@@ -238,6 +254,7 @@ object NavigationManager {
         if (!isNavigating || upcomingIndex >= route.steps.size) return
 
         if (!isWalking) SpeedMonitor.update(location)
+        Trips.add(location)
         val step = route.steps[upcomingIndex]
         distanceToManeuver = Geo.distance(location.latitude, location.longitude, step.latitude, step.longitude)
 

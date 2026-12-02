@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/widget_home"
+        style="@style/WidgetButton"
+        android:text="Ev" />
+
+    <TextView
+        android:id="@+id/widget_work"
+        style="@style/WidgetButton"
+        android:text="İş" />
+
+    <TextView
+        android:id="@+id/widget_car"
+        style="@style/WidgetButton"
+        android:text="Aracım" />
+</LinearLayout>

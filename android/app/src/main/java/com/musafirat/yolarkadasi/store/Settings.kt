@@ -28,6 +28,8 @@ object Settings {
 
     /** Araçtan inince park yerini kaydet, 200 m kala haber ver. İzin gerektirdiği için ilk açılışta sorulur. */
     val autoParking = Flag("autoParking", false)
+    /** Uygulama açılınca, bu saatte sık gidilen yere rotayı önceden göster. */
+    val suggestFrequentRoute = Flag("suggestFrequentRoute", true)
     val parkingAsked = Flag("parkingAsked", false)
 
     // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).

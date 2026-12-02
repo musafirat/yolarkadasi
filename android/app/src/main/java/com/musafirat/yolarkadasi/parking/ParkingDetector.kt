@@ -116,6 +116,9 @@ object ParkingDetector {
                 val location = if (task.isSuccessful) task.result else null
                 if (location != null) {
                     park(context, location.latitude, location.longitude)
+                    com.musafirat.yolarkadasi.store.Predictor.record(
+                        com.musafirat.yolarkadasi.Place(com.musafirat.yolarkadasi.store.Predictor.UNNAMED, "",
+                            location.latitude, location.longitude))
                     notify(
                         context, 1,
                         "Aracını mı park ettin?",

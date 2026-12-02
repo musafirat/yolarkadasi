@@ -7,6 +7,9 @@ import com.musafirat.yolarkadasi.nav.SpeedMonitor
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import com.musafirat.yolarkadasi.parking.ParkingStore
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Predictor
+import com.musafirat.yolarkadasi.store.SavedRoutes
+import com.musafirat.yolarkadasi.store.Trips
 import com.musafirat.yolarkadasi.store.Settings
 import org.maplibre.android.MapLibre
 
@@ -18,6 +21,9 @@ class YolApp : Application() {
         Favorites.init(this)
         ParkingStore.init(this)
         SpeedMonitor.init(this)
+        Trips.init(this)
+        SavedRoutes.init(this)
+        Predictor.init(this)
         NavigationManager.init(this)
         OfflineMaps.init(this)
     }
