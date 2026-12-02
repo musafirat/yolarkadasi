@@ -179,6 +179,11 @@ struct ContentView: View {
         )) {
             FuelLogView()
         }
+    }
+
+    /// Diğer sayfalar ve onay penceresi.
+    private var sheetedView: some View {
+        mainView
         .sheet(isPresented: $showAddPlace) {
             AddPlaceView()
         }
@@ -225,8 +230,47 @@ struct ContentView: View {
         }
     }
 
+    /// Uyarılar ayrı parçada (derleyici tek uzun zincirde zorlanıyor).
+    private var alertedView: some View {
+        sheetedView
+        .alert(
+            "Burayı sık kullanılanlara ekleyeyim mi?",
+            isPresented: Binding(get: { favorites.suggestion != nil }, set: { if !$0 { favorites.suggestion = nil } }),
+            presenting: favorites.suggestion
+        ) { place in
+            TextField("Ad", text: $suggestionName)
+            Button("Ekle") {
+                favorites.addFavorite(place, name: suggestionName)
+                favorites.suggestion = nil
+            }
+            Button("Hayır", role: .cancel) { favorites.declineSuggestion(place) }
+        } message: { place in
+            Text("\(place.name) adresine daha önce de gitmiştin.")
+        }
+        .onChange(of: favorites.suggestion) { _, place in
+            suggestionName = place?.name ?? ""
+        }
+        .alert(router.notice ?? "", isPresented: Binding(
+            get: { router.notice != nil },
+            set: { if !$0 { router.notice = nil } }
+        )) {
+            Button("Tamam", role: .cancel) {}
+        }
+        .alert("😄", isPresented: Binding(get: { joke != nil }, set: { if !$0 { joke = nil } })) {
+            Button("Tamam, ciddi bir yer yazayım") { query = "" }
+        } message: {
+            Text(joke ?? "")
+        }
+        .alert(errorMessage ?? "", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("Tamam", role: .cancel) {}
+        }
+    }
+
     var body: some View {
-        mainView
+        alertedView
         .onOpenURL { QuickNavigation.handle($0) }
         .fullScreenCover(isPresented: Binding(get: { !settings.onboardingDone }, set: { _ in })) {
             OnboardingView {
@@ -266,40 +310,6 @@ struct ContentView: View {
         .onChange(of: query) { _, text in
             results = []
             completer.update(text, region: visibleRegion)
-        }
-        .alert(
-            "Burayı sık kullanılanlara ekleyeyim mi?",
-            isPresented: Binding(get: { favorites.suggestion != nil }, set: { if !$0 { favorites.suggestion = nil } }),
-            presenting: favorites.suggestion
-        ) { place in
-            TextField("Ad", text: $suggestionName)
-            Button("Ekle") {
-                favorites.addFavorite(place, name: suggestionName)
-                favorites.suggestion = nil
-            }
-            Button("Hayır", role: .cancel) { favorites.declineSuggestion(place) }
-        } message: { place in
-            Text("\(place.name) adresine daha önce de gitmiştin.")
-        }
-        .onChange(of: favorites.suggestion) { _, place in
-            suggestionName = place?.name ?? ""
-        }
-        .alert(router.notice ?? "", isPresented: Binding(
-            get: { router.notice != nil },
-            set: { if !$0 { router.notice = nil } }
-        )) {
-            Button("Tamam", role: .cancel) {}
-        }
-        .alert("😄", isPresented: Binding(get: { joke != nil }, set: { if !$0 { joke = nil } })) {
-            Button("Tamam, ciddi bir yer yazayım") { query = "" }
-        } message: {
-            Text(joke ?? "")
-        }
-        .alert(errorMessage ?? "", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("Tamam", role: .cancel) {}
         }
     }
 
@@ -446,7 +456,7 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // Kayıtlı yerler üstte: "ev", "annem" yazınca listeyi kaydırmadan seçilir.
-                ForEach(favorites.matches(query), id: \.place.id) { match in
+                ForEach(favorites.matches(query)) { match in
                     Button {
                         pick(match.place)
                     } label: {

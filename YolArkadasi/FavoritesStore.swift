@@ -46,10 +46,11 @@ final class FavoritesStore {
     }
 
     /// Aramada yazılanla eşleşen kayıtlı yerler: "ev", "iş" ya da sık kullanılanın adının başı ("ann" → Annemler).
-    func matches(_ query: String) -> [(title: String, icon: String, place: Place)] {
-        let all = [home.map { ("Ev", "house.fill", $0) }, work.map { ("İş", "briefcase.fill", $0) }].compactMap { $0 }
-            + favorites.map { ($0.name, $0.symbol, $0) }
-        return all.filter { Self.matches($0.0, query: query) }
+    func matches(_ query: String) -> [FavoriteMatch] {
+        let all = [home.map { FavoriteMatch(title: "Ev", icon: "house.fill", place: $0) },
+                   work.map { FavoriteMatch(title: "İş", icon: "briefcase.fill", place: $0) }].compactMap { $0 }
+            + favorites.map { FavoriteMatch(title: $0.name, icon: $0.symbol, place: $0) }
+        return all.filter { Self.matches($0.title, query: query) }
     }
 
     /// Adın kendisi ya da herhangi bir kelimesi yazılanla başlıyorsa eşleşir; Türkçe karakter ve büyük harf fark etmez.
@@ -126,4 +127,12 @@ final class FavoritesStore {
             defaults.removeObject(forKey: key)
         }
     }
+}
+
+/// Aramada eşleşen kayıtlı yer (Ev, İş ya da sık kullanılan).
+struct FavoriteMatch: Identifiable {
+    let title: String
+    let icon: String
+    let place: Place
+    var id: UUID { place.id }
 }
