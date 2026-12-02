@@ -312,6 +312,15 @@ struct ContentView: View {
                 Button("Bitir", role: .destructive) { nav.end() }
                     .buttonStyle(.borderedProminent)
             } else {
+                Button {
+                    if let destination = nav.destination {
+                        SavedRoutesStore.shared.save(route, to: destination)
+                        nav.say("Rota kaydedildi.")
+                    }
+                } label: {
+                    Image(systemName: "bookmark")
+                }
+                .buttonStyle(.bordered)
                 Button("Kapat", role: .cancel) { nav.end() }
                     .buttonStyle(.bordered)
                 Button("Başlat") {
