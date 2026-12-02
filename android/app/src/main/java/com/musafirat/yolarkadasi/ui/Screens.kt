@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
@@ -93,8 +94,11 @@ fun MenuScreen(
     onHistory: () -> Unit,
     onSavedRoutes: () -> Unit,
     onVehicles: () -> Unit,
+    onOuting: () -> Unit,
 ) {
     Page("Menü", onBack) {
+        MenuRow(Icons.Filled.Explore, "Gezi modu", "Havaya göre yakın çevrede gezi, kahvaltı, akşam yemeği", onOuting)
+        HorizontalDivider()
         MenuRow(Icons.Filled.Star, "Sık kullanılanlar", "Ev, iş, kayıtlı yerler ve son gidilenler", onFavorites)
         HorizontalDivider()
         MenuRow(Icons.Filled.DirectionsCar, "Araçlarım ve yakıt", "Yakıt tahmini, dolum, bakım hatırlatması", onVehicles)
@@ -186,6 +190,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Öneriler")
             Toggle("Sık gidilen yeri kaydetmeyi öner", Settings.suggestFavorites)
             Toggle("Bu saatte sık gittiğin yere rotayı hazırla", Settings.suggestFrequentRoute)
+            Toggle("Gezi modunda kahvaltı önerileri", Settings.suggestBreakfast)
+            Toggle("Gezi modunda akşam yemeği önerileri", Settings.suggestDinner)
+            Toggle("Hafta sonu haritada Gezi düğmesi", Settings.showWeekendTourButton)
         }
     }
 }
