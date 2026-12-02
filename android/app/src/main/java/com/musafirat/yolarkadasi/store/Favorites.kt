@@ -57,12 +57,12 @@ object Favorites {
         saveList("favorites", favorites)
     }
 
-    fun setHome(place: Place?) {
+    fun saveHome(place: Place?) {
         home = place?.copy(name = "Ev", subtitle = "")
         save("home", home)
     }
 
-    fun setWork(place: Place?) {
+    fun saveWork(place: Place?) {
         work = place?.copy(name = "İş", subtitle = "")
         save("work", work)
     }

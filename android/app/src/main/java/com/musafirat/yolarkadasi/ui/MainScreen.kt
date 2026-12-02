@@ -255,9 +255,9 @@ private fun SavePlaceDialog(place: Place, onDismiss: () -> Unit) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
                     label = { Text("Ad") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
-                    FilterChip(selected = false, onClick = { Favorites.setHome(place); onDismiss() },
+                    FilterChip(selected = false, onClick = { Favorites.saveHome(place); onDismiss() },
                         label = { Text("Ev olarak") }, leadingIcon = { Icon(Icons.Filled.Home, null, Modifier.size(18.dp)) })
-                    FilterChip(selected = false, onClick = { Favorites.setWork(place); onDismiss() },
+                    FilterChip(selected = false, onClick = { Favorites.saveWork(place); onDismiss() },
                         label = { Text("İş olarak") }, leadingIcon = { Icon(Icons.Filled.Work, null, Modifier.size(18.dp)) })
                 }
             }

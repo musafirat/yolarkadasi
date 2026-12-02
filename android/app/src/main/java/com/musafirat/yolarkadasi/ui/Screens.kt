@@ -101,10 +101,10 @@ fun FavoritesScreen(onBack: () -> Unit) {
         )
         LazyColumn {
             Favorites.home?.let { home ->
-                item { PlaceRow(Icons.Filled.Home, home.name) { Favorites.setHome(null) } }
+                item { PlaceRow(Icons.Filled.Home, home.name) { Favorites.saveHome(null) } }
             }
             Favorites.work?.let { work ->
-                item { PlaceRow(Icons.Filled.Work, work.name) { Favorites.setWork(null) } }
+                item { PlaceRow(Icons.Filled.Work, work.name) { Favorites.saveWork(null) } }
             }
             items(Favorites.favorites) { place ->
                 PlaceRow(Icons.Filled.Star, place.name) { Favorites.removeFavorite(place) }
