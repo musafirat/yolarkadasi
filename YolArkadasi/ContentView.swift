@@ -7,6 +7,8 @@ struct ContentView: View {
     @State private var favorites = FavoritesStore.shared
     @State private var completer = SearchCompleter()
     @State private var suggestionName = ""
+    @State private var predicted: Place?
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
@@ -117,6 +119,10 @@ struct ContentView: View {
                     : .rect(route.polyline.boundingMapRect)
             }
         }
+        .task { await suggestFrequentDestination() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await suggestFrequentDestination() } }
+        }
         .onChange(of: query) { _, text in
             results = []
             completer.update(text, region: visibleRegion)
@@ -159,6 +165,24 @@ struct ContentView: View {
         } else {
             Task { await run { try await nav.preview(to: place, by: transportType) } }
         }
+    }
+
+    /// Uygulama açılınca, bu saatlerde sık gidilen bir yer varsa rotasını hazır gösterir.
+    private func suggestFrequentDestination() async {
+        guard nav.route == nil else { return }
+        var location = nav.location
+        for _ in 0..<10 where location == nil {
+            try? await Task.sleep(for: .milliseconds(500))
+            location = nav.location
+        }
+        guard let location, var place = DestinationPredictor.shared.predict(from: location) else { return }
+        if place.name == DestinationPredictor.unnamed,
+           let name = try? await CLGeocoder().reverseGeocodeLocation(place.location).first?.name {
+            place.name = name
+        }
+        guard nav.route == nil else { return }
+        try? await nav.preview(to: place, by: .automobile)
+        predicted = place
     }
 
     private func run(_ action: () async throws -> Void) async {
@@ -351,6 +375,11 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(nav.destination?.name ?? "Hedef")
                     .font(.headline)
+                if !nav.isNavigating, let predicted, predicted.id == nav.destination?.id {
+                    Text("Bu saatlerde genelde buraya gidiyorsun")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                }
                 if nav.stops.count > 1 {
                     Text("Önce: \(nav.stops.dropLast().map(\.name).joined(separator: ", "))")
                         .font(.caption)

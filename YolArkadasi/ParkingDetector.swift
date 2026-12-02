@@ -79,6 +79,7 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
         locationManager.allowsBackgroundLocationUpdates = false
         guard let location else { return }
         park(at: location.coordinate)
+        DestinationPredictor.shared.record(Place(name: DestinationPredictor.unnamed, coordinate: location.coordinate))
         notify(id: "parked",
                title: "Aracını mı park ettin?",
                body: "Yerini kaydettim. Kolonun ya da park yerinin fotoğrafını çekmek ister misin?",

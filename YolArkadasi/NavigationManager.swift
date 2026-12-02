@@ -153,7 +153,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             let arrived = destination
             speech.speak("Hedefe ulaştınız.")
             end()
-            if let arrived { FavoritesStore.shared.recordArrival(at: arrived) }
+            if let arrived {
+                FavoritesStore.shared.recordArrival(at: arrived)
+                DestinationPredictor.shared.record(arrived)
+            }
             return
         }
         stops.removeFirst()
