@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var pendingPlace: Place?
     @State private var poiKind: POIKind?
     @State private var showMenu = false
+    @State private var showDeparturePlanner = false
+    @State private var departures = DepartureScheduler.shared
 
     var body: some View {
         Map(position: $position) {
@@ -68,7 +70,12 @@ struct ContentView: View {
                     routePanel(route)
                 }
             } else {
-                parkingButton
+                VStack(spacing: 0) {
+                    if let plan = departures.plan {
+                        plannedDepartureBanner(plan)
+                    }
+                    parkingButton
+                }
             }
         }
         .sheet(isPresented: $showParkedCar) {
@@ -80,6 +87,14 @@ struct ContentView: View {
         }
         .sheet(item: $poiKind) { kind in
             POIListView(kind: kind) { pick($0) }
+        }
+        .sheet(isPresented: $showDeparturePlanner) {
+            if let destination = nav.destination, let route = nav.route {
+                DeparturePlannerView(place: destination, travelTime: route.expectedTravelTime, walking: nav.transportType == .walking) {
+                    showDeparturePlanner = false
+                    nav.end()
+                }
+            }
         }
         .sheet(isPresented: $showMenu) {
             MenuView()
@@ -201,28 +216,32 @@ struct ContentView: View {
 
     private var searchPanel: some View {
         VStack(spacing: 8) {
-            HStack {
-                TextField("Nereye gitmek istiyorsun?", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .submitLabel(.search)
-                    .onSubmit { Task { await search() } }
+            HStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Nereye gitmek istiyorsun?", text: $query)
+                        .submitLabel(.search)
+                        .onSubmit { Task { await search() } }
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel("Aramayı temizle")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 48)
+                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
                 Button {
                     showMenu = true
                 } label: {
                     Image(systemName: "line.3.horizontal")
+                        .frame(width: 48, height: 48)
                 }
-                .buttonStyle(.bordered)
-            }
-
-            if !nav.isNavigating {
-                Picker("Ulaşım", selection: Binding(
-                    get: { transportType == .walking },
-                    set: { transportType = $0 ? .walking : .automobile }
-                )) {
-                    Label("Araç", systemImage: "car.fill").tag(false)
-                    Label("Yürüyüş", systemImage: "figure.walk").tag(true)
-                }
-                .pickerStyle(.segmented)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityLabel("Menü")
             }
 
             if !results.isEmpty {
@@ -358,20 +377,101 @@ struct ContentView: View {
     // MARK: - Rota
 
     private func routePanel(_ route: NavRoute) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             routeSummary(route)
-            if nav.transportType != .walking {
-                HStack {
-                    Button("Benzinlik", systemImage: "fuelpump.fill") { poiKind = .fuel }
-                    Button("Şarj", systemImage: "bolt.car.fill") { poiKind = .charging }
-                    Button("Otopark", systemImage: "parkingsign") { poiKind = .parking }
-                }
-                .buttonStyle(.bordered)
-                .font(.footnote)
+            if !nav.isNavigating && nav.stops.count == 1 {
+                transportPicker
             }
+            routeActions(route)
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    /// Araç / yürüyüş seçimi: rota önizlemesinde, değişince rota yeniden hesaplanır.
+    private var transportPicker: some View {
+        Picker("Ulaşım", selection: Binding(
+            get: { nav.transportType == .walking },
+            set: { walking in
+                transportType = walking ? .walking : .automobile
+                guard let destination = nav.destination else { return }
+                Task { await run { try await nav.preview(to: destination, by: transportType) } }
+            }
+        )) {
+            Label("Araç", systemImage: "car.fill").tag(false)
+            Label("Yürüyüş", systemImage: "figure.walk").tag(true)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    /// Altta tek satır: ikincil düğmeler solda, ana düğme (Başlat / Bitir) geniş ve sağda.
+    private func routeActions(_ route: NavRoute) -> some View {
+        HStack(spacing: 10) {
+            if nav.isNavigating {
+                if let shareText {
+                    ShareLink(item: shareText) {
+                        Image(systemName: "square.and.arrow.up").frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Varış saatini paylaş")
+                }
+                alongRouteMenu
+                Button(role: .destructive) {
+                    nav.end()
+                } label: {
+                    Text("Bitir").bold().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Button {
+                    if let destination = nav.destination {
+                        SavedRoutesStore.shared.save(route, to: destination)
+                        nav.say("Rota kaydedildi.")
+                    }
+                } label: {
+                    Image(systemName: "bookmark").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Rotayı kaydet")
+                Button {
+                    showDeparturePlanner = true
+                } label: {
+                    Image(systemName: "clock").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Daha sonra çık")
+                if nav.transportType != .walking {
+                    alongRouteMenu
+                }
+                Button {
+                    nav.start()
+                    withAnimation {
+                        position = .userLocation(followsHeading: true, fallback: .automatic)
+                    }
+                } label: {
+                    Label("Başlat", systemImage: "location.fill").bold().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .controlSize(.large)
+    }
+
+    /// Benzinlik, şarj, otopark ve yolda adres arama tek menüde.
+    private var alongRouteMenu: some View {
+        Menu {
+            if nav.isNavigating {
+                Button("Adres ara", systemImage: "magnifyingglass") { searchWhileNavigating.toggle() }
+            }
+            if nav.transportType != .walking {
+                Button("Benzinlik", systemImage: "fuelpump.fill") { poiKind = .fuel }
+                Button("Şarj istasyonu", systemImage: "bolt.car.fill") { poiKind = .charging }
+                Button("Otopark", systemImage: "parkingsign") { poiKind = .parking }
+            }
+        } label: {
+            Label("Yol üstü", systemImage: "mappin.and.ellipse")
+        }
+        .buttonStyle(.bordered)
     }
 
     private func routeSummary(_ route: NavRoute) -> some View {
@@ -393,45 +493,28 @@ struct ContentView: View {
                     Text("Varış \(eta.formatted(date: .omitted, time: .shortened)) · \(formattedDistance(nav.remainingDistance))")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime))")
+                    Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime)) · Varış \(Date().addingTimeInterval(route.expectedTravelTime).formatted(date: .omitted, time: .shortened))")
                         .foregroundStyle(.secondary)
+                }
+                if nav.transportType != .walking,
+                   let estimate = VehicleStore.shared.estimate(distance: nav.isNavigating ? nav.remainingDistance : route.distance) {
+                    Label(estimate.text, systemImage: "fuelpump.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Color("BrandBronze"))
                 }
             }
             Spacer()
-            if nav.isNavigating {
-                if let shareText {
-                    ShareLink(item: shareText) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.bordered)
-                }
+            if !nav.isNavigating {
                 Button {
-                    searchWhileNavigating.toggle()
+                    nav.end()
                 } label: {
-                    Image(systemName: "magnifyingglass")
+                    Image(systemName: "xmark")
+                        .font(.body.bold())
+                        .frame(width: 36, height: 36)
+                        .background(Color(.secondarySystemBackground), in: Circle())
                 }
-                .buttonStyle(.bordered)
-                Button("Bitir", role: .destructive) { nav.end() }
-                    .buttonStyle(.borderedProminent)
-            } else {
-                Button {
-                    if let destination = nav.destination {
-                        SavedRoutesStore.shared.save(route, to: destination)
-                        nav.say("Rota kaydedildi.")
-                    }
-                } label: {
-                    Image(systemName: "bookmark")
-                }
-                .buttonStyle(.bordered)
-                Button("Kapat", role: .cancel) { nav.end() }
-                    .buttonStyle(.bordered)
-                Button("Başlat") {
-                    nav.start()
-                    withAnimation {
-                        position = .userLocation(followsHeading: true, fallback: .automatic)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Rotayı kapat")
             }
         }
     }
@@ -459,8 +542,28 @@ struct ContentView: View {
                 Label("Radar ekle", systemImage: "camera.metering.center.weighted")
             }
             .buttonStyle(.bordered)
+            .controlSize(.large)
             .background(.regularMaterial, in: Capsule())
         }
+        .padding(.horizontal)
+    }
+
+    // MARK: - Planlı çıkış
+
+    private func plannedDepartureBanner(_ plan: DepartureScheduler.Plan) -> some View {
+        HStack {
+            Image(systemName: "clock.fill").foregroundStyle(Color.accentColor)
+            Text("\(plan.date.formatted(date: .omitted, time: .shortened)) çıkış: \(plan.place.name)")
+                .lineLimit(1)
+            Spacer()
+            Button("Şimdi") { Task { await departures.fire() } }
+                .buttonStyle(.borderedProminent)
+            Button("İptal", role: .cancel) { departures.cancel() }
+                .buttonStyle(.bordered)
+        }
+        .font(.subheadline)
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal)
     }
 
@@ -475,6 +578,7 @@ struct ContentView: View {
                     Label("Gezi modu", systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
             Spacer()
             if parking.parkedCar != nil {
@@ -485,6 +589,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Color("BrandBronze"))
+                .controlSize(.large)
             } else {
                 Button {
                     guard let location = nav.location else { return }
@@ -494,6 +599,7 @@ struct ContentView: View {
                     Label("Park ettim", systemImage: "parkingsign")
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 .background(.regularMaterial, in: Capsule())
             }
         }
