@@ -144,9 +144,8 @@ struct ContentView: View {
         .sheet(isPresented: $router.showOuting) {
             OutingView { pick($0) }
         }
-        .sheet(isPresented: $parking.showCamera) {
-            CameraPicker { parking.savePhoto($0) }
-                .ignoresSafeArea()
+        .fullScreenCover(isPresented: $parking.showCamera) {
+            CameraCaptureView { parking.savePhoto($0) }
         }
         .confirmationDialog(
             "Ara nokta olarak ekleyeyim mi?",
