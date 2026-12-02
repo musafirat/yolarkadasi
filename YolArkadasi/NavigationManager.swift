@@ -4,16 +4,16 @@ import Observation
 
 /// Telefon ve CarPlay ekranlarının paylaştığı navigasyon durumu.
 ///
-/// MapKit'in `MKRoute.Step` yapısında her adımın talimatı, o adımın çizgisinin
-/// başındaki manevrayı anlatır. `upcomingIndex`, sıradaki manevranın adımıdır.
+/// Her adımın talimatı, o adımın başındaki manevrayı anlatır. `upcomingIndex`, sıradaki manevranın adımıdır.
+/// `stops` sırayla gidilecek yerlerdir: önce ara noktalar, en sonda asıl hedef. `route` her zaman ilk durağa gider.
 @MainActor
 @Observable
 final class NavigationManager: NSObject, CLLocationManagerDelegate {
     static let shared = NavigationManager()
 
     private(set) var location: CLLocation?
-    private(set) var destination: MKMapItem?
-    private(set) var route: MKRoute?
+    private(set) var stops: [Place] = []
+    private(set) var route: NavRoute?
     private(set) var isNavigating = false
     private(set) var upcomingIndex = 0
     private(set) var distanceToManeuver: CLLocationDistance = 0
@@ -28,7 +28,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var isRerouting = false
     @ObservationIgnored private var lastReroute = Date.distantPast
 
-    var upcomingStep: MKRoute.Step? {
+    /// Asıl hedef (son durak).
+    var destination: Place? { stops.last }
+
+    var upcomingStep: NavRoute.Step? {
         guard isNavigating, let route, upcomingIndex < route.steps.count else { return nil }
         return route.steps[upcomingIndex]
     }
@@ -41,16 +44,42 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.requestWhenInUseAuthorization()
     }
 
+    func say(_ text: String) {
+        speech.speak(text)
+    }
+
     // MARK: - Rota
 
     /// Hedefe araç ya da yürüyüş rotası hesaplar ve önizleme olarak gösterir.
-    func route(to item: MKMapItem, by transportType: MKDirectionsTransportType) async throws {
-        let newRoute = try await calculateRoute(to: item, by: transportType)
+    func preview(to place: Place, by transportType: MKDirectionsTransportType) async throws {
+        let newRoute = try await calculateRoute(to: place, by: transportType)
         end()
         self.transportType = transportType
-        destination = item
+        stops = [place]
         route = newRoute
+        FavoritesStore.shared.addRecent(place)
         onChange?()
+    }
+
+    /// Kayıtlı bir rotayı internet gerekmeden başlatır.
+    func startSaved(_ saved: NavRoute, to place: Place) {
+        end()
+        transportType = saved.isWalking ? .walking : .automobile
+        stops = [place]
+        route = saved
+        start()
+    }
+
+    /// Mevcut rotaya, asıl hedeften önce uğranacak bir ara nokta ekler.
+    func addWaypoint(_ place: Place) async throws {
+        let newRoute = try await calculateRoute(to: place, by: transportType)
+        stops.insert(place, at: 0)
+        if isNavigating {
+            begin(newRoute, intro: "Ara nokta eklendi.")
+        } else {
+            route = newRoute
+            onChange?()
+        }
     }
 
     private var isWalking: Bool { transportType == .walking }
@@ -69,21 +98,21 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         isNavigating = false
         locationManager.allowsBackgroundLocationUpdates = false
         route = nil
-        destination = nil
+        stops = []
         onChange?()
     }
 
-    private func calculateRoute(to item: MKMapItem, by transportType: MKDirectionsTransportType) async throws -> MKRoute {
+    private func calculateRoute(to place: Place, by transportType: MKDirectionsTransportType) async throws -> NavRoute {
         let request = MKDirections.Request()
         request.source = .forCurrentLocation()
-        request.destination = item
+        request.destination = place.mapItem
         request.transportType = transportType
         let response = try await MKDirections(request: request).calculate()
         guard let first = response.routes.first else { throw MKError(.directionsNotFound) }
-        return first
+        return NavRoute(first)
     }
 
-    private func begin(_ route: MKRoute, intro: String) {
+    private func begin(_ route: NavRoute, intro: String) {
         self.route = route
         // İlk adım genelde boş talimatlı başlangıç noktasıdır.
         upcomingIndex = route.steps.count > 1 ? 1 : 0
@@ -92,6 +121,27 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         announcedApproach = distanceToManeuver < approachDistance
         speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
         onChange?()
+    }
+
+    /// Bir durağa varıldı: ara noktaysa sıradakine devam et, asıl hedefse bitir.
+    private func arrivedAtStop() {
+        guard stops.count > 1 else {
+            speech.speak("Hedefe ulaştınız.")
+            end()
+            return
+        }
+        stops.removeFirst()
+        speech.speak("Ara noktaya ulaştınız. Rota \(stops[0].name) için hesaplanıyor.")
+        let next = stops[0]
+        Task {
+            do {
+                let newRoute = try await calculateRoute(to: next, by: transportType)
+                guard isNavigating else { return }
+                begin(newRoute, intro: "")
+            } catch {
+                speech.speak("Rota hesaplanamadı.")
+            }
+        }
     }
 
     // MARK: - Konum
@@ -123,8 +173,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         let reachedThreshold = isWalking ? 15 : max(30, location.speed * 2)
         if distanceToManeuver < reachedThreshold {
             if upcomingIndex == route.steps.count - 1 {
-                speech.speak("Hedefe ulaştınız.")
-                end()
+                arrivedAtStop()
                 return
             }
             upcomingIndex += 1
@@ -143,13 +192,13 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     }
 
     private func reroute() {
-        guard !isRerouting, Date().timeIntervalSince(lastReroute) > 15, let destination else { return }
+        guard !isRerouting, Date().timeIntervalSince(lastReroute) > 15, let target = stops.first else { return }
         isRerouting = true
         lastReroute = Date()
         speech.speak("Rota yeniden hesaplanıyor.")
         Task {
             defer { isRerouting = false }
-            guard let newRoute = try? await calculateRoute(to: destination, by: transportType), isNavigating else { return }
+            guard let newRoute = try? await calculateRoute(to: target, by: transportType), isNavigating else { return }
             begin(newRoute, intro: "")
         }
     }
@@ -181,12 +230,5 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             best = min(best, p.distance(to: MKMapPoint(x: a.x + t * dx, y: a.y + t * dy)))
         }
         return best
-    }
-}
-
-private extension MKRoute.Step {
-    var startLocation: CLLocation {
-        let c = polyline.points()[0].coordinate
-        return CLLocation(latitude: c.latitude, longitude: c.longitude)
     }
 }

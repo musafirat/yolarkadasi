@@ -10,9 +10,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private let mapTemplate = CPMapTemplate()
 
     private var session: CPNavigationSession?
-    private var sessionRoute: MKRoute?
+    private var sessionRoute: NavRoute?
     private var sessionStepIndex = -1
-    private var previewedRoute: MKRoute?
+    private var previewedRoute: NavRoute?
 
     private var nav: NavigationManager { .shared }
 
@@ -106,12 +106,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
-    private func makeTrip(_ route: MKRoute) -> CPTrip {
+    private func makeTrip(_ route: NavRoute) -> CPTrip {
         let choice = CPRouteChoice(summaryVariants: [route.name],
                                    additionalInformationVariants: [],
                                    selectionSummaryVariants: [])
         return CPTrip(origin: .forCurrentLocation(),
-                      destination: nav.destination ?? .forCurrentLocation(),
+                      destination: nav.destination?.mapItem ?? .forCurrentLocation(),
                       routeChoices: [choice])
     }
 
@@ -161,7 +161,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
         Task {
-            try? await nav.route(to: mapItem, by: .automobile)
+            try? await nav.preview(to: Place(mapItem), by: .automobile)
             interfaceController?.popToRootTemplate(animated: true, completion: nil)
             completionHandler()
         }

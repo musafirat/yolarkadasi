@@ -4,6 +4,7 @@ import MapKit
 struct ContentView: View {
     private let nav = NavigationManager.shared
     @State private var parking = ParkingStore.shared
+    @State private var favorites = FavoritesStore.shared
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
@@ -13,12 +14,16 @@ struct ContentView: View {
     @State private var transportType: MKDirectionsTransportType = .automobile
     @State private var errorMessage: String?
     @State private var showParkedCar = false
+    /// Yönlendirme sırasında arama panelini açar.
+    @State private var searchWhileNavigating = false
+    /// Yönlendirme sırasında seçilen yer: ara nokta mı yeni hedef mi diye sorulur.
+    @State private var pendingPlace: Place?
 
     var body: some View {
         Map(position: $position) {
             UserAnnotation()
-            if let destination = nav.destination {
-                Marker(destination.name ?? "Hedef", coordinate: destination.placemark.coordinate)
+            ForEach(nav.stops) { stop in
+                Marker(stop.name, coordinate: stop.coordinate)
             }
             if let car = parking.parkedCar {
                 Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
@@ -38,10 +43,13 @@ struct ContentView: View {
             visibleRegion = context.region
         }
         .safeAreaInset(edge: .top) {
-            if let step = nav.upcomingStep {
-                maneuverBanner(step)
-            } else {
-                searchPanel
+            VStack(spacing: 0) {
+                if let step = nav.upcomingStep {
+                    maneuverBanner(step)
+                }
+                if !nav.isNavigating || searchWhileNavigating {
+                    searchPanel
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -55,12 +63,31 @@ struct ContentView: View {
             ParkedCarView { coordinate in
                 showParkedCar = false
                 transportType = .walking
-                Task { await calculateRoute(to: MKMapItem(placemark: MKPlacemark(coordinate: coordinate))) }
+                pick(Place(name: "Aracım", coordinate: coordinate))
             }
         }
         .sheet(isPresented: $parking.showCamera) {
             CameraPicker { parking.savePhoto($0) }
                 .ignoresSafeArea()
+        }
+        .confirmationDialog(
+            "Ara nokta olarak ekleyeyim mi?",
+            isPresented: Binding(get: { pendingPlace != nil }, set: { if !$0 { pendingPlace = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingPlace
+        ) { place in
+            Button("Ara nokta olarak ekle") {
+                Task { await run { try await nav.addWaypoint(place) } }
+            }
+            Button("Yeni hedef yap") {
+                Task {
+                    await run { try await nav.preview(to: place, by: transportType) }
+                    nav.start()
+                }
+            }
+            Button("Vazgeç", role: .cancel) {}
+        } message: { place in
+            Text("\(place.name), \(nav.destination?.name ?? "hedef") yolunda uğranacak durak olur.")
         }
         .onChange(of: nav.route) { _, route in
             // Rota değiştiğinde (yeni hedef ya da yeniden hesaplama) kamerayı ayarla.
@@ -82,6 +109,28 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Yer seçimi
+
+    /// Aramadan, favorilerden ya da başka bir listeden seçilen yer.
+    /// Yönlendirme sürüyorsa ara nokta olarak eklensin mi diye sorar.
+    private func pick(_ place: Place) {
+        results = []
+        searchWhileNavigating = false
+        if nav.isNavigating {
+            pendingPlace = place
+        } else {
+            Task { await run { try await nav.preview(to: place, by: transportType) } }
+        }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        do {
+            try await action()
+        } catch {
+            errorMessage = "Rota hesaplanamadı. Konum izni ve internet bağlantısı açık mı?"
+        }
+    }
+
     // MARK: - Arama
 
     private var searchPanel: some View {
@@ -91,41 +140,84 @@ struct ContentView: View {
                 .submitLabel(.search)
                 .onSubmit { Task { await search() } }
 
-            Picker("Ulaşım", selection: Binding(
-                get: { transportType == .walking },
-                set: { transportType = $0 ? .walking : .automobile }
-            )) {
-                Label("Araç", systemImage: "car.fill").tag(false)
-                Label("Yürüyüş", systemImage: "figure.walk").tag(true)
-            }
-            .pickerStyle(.segmented)
-
-            if !results.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(results, id: \.self) { item in
-                            Button {
-                                Task { await calculateRoute(to: item) }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name ?? "Bilinmeyen yer")
-                                        .foregroundStyle(.primary)
-                                    Text(item.placemark.title ?? "")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 8)
-                            }
-                            Divider()
-                        }
-                    }
+            if !nav.isNavigating {
+                Picker("Ulaşım", selection: Binding(
+                    get: { transportType == .walking },
+                    set: { transportType = $0 ? .walking : .automobile }
+                )) {
+                    Label("Araç", systemImage: "car.fill").tag(false)
+                    Label("Yürüyüş", systemImage: "figure.walk").tag(true)
                 }
-                .frame(maxHeight: 300)
+                .pickerStyle(.segmented)
+            }
+
+            if results.isEmpty {
+                favoritesRow
+            } else {
+                resultsList
             }
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    private var favoritesRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                favoriteChip("Ev", systemImage: "house.fill", place: favorites.home)
+                favoriteChip("İş", systemImage: "briefcase.fill", place: favorites.work)
+                ForEach(favorites.recents) { place in
+                    Button {
+                        pick(place)
+                    } label: {
+                        Label(place.name, systemImage: "clock")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private func favoriteChip(_ title: String, systemImage: String, place: Place?) -> some View {
+        Button {
+            if let place {
+                pick(place)
+            } else {
+                errorMessage = "\(title) adresini kaydetmek için bir arama sonucuna uzun bas ve \"\(title) olarak kaydet\"i seç."
+            }
+        } label: {
+            Label(place == nil ? "\(title) ekle" : title, systemImage: systemImage)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(place == nil ? Color.gray : Color.accentColor)
+    }
+
+    private var resultsList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(results, id: \.self) { item in
+                    Button {
+                        pick(Place(item))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name ?? "Bilinmeyen yer")
+                                .foregroundStyle(.primary)
+                            Text(item.placemark.title ?? "")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                    }
+                    .contextMenu {
+                        Button("Ev olarak kaydet", systemImage: "house") { favorites.setHome(Place(item)) }
+                        Button("İş olarak kaydet", systemImage: "briefcase") { favorites.setWork(Place(item)) }
+                    }
+                    Divider()
+                }
+            }
+        }
+        .frame(maxHeight: 300)
     }
 
     private func search() async {
@@ -147,25 +239,27 @@ struct ContentView: View {
 
     // MARK: - Rota
 
-    private func calculateRoute(to item: MKMapItem) async {
-        results = []
-        do {
-            try await nav.route(to: item, by: transportType)
-        } catch {
-            errorMessage = "Rota hesaplanamadı. Konum izni açık mı?"
-        }
-    }
-
-    private func routePanel(_ route: MKRoute) -> some View {
+    private func routePanel(_ route: NavRoute) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(nav.destination?.name ?? "Hedef")
                     .font(.headline)
+                if nav.stops.count > 1 {
+                    Text("Önce: \(nav.stops.dropLast().map(\.name).joined(separator: ", "))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime))")
                     .foregroundStyle(.secondary)
             }
             Spacer()
             if nav.isNavigating {
+                Button {
+                    searchWhileNavigating.toggle()
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .buttonStyle(.bordered)
                 Button("Bitir", role: .destructive) { nav.end() }
                     .buttonStyle(.borderedProminent)
             } else {
@@ -214,7 +308,7 @@ struct ContentView: View {
 
     // MARK: - Yönlendirme
 
-    private func maneuverBanner(_ step: MKRoute.Step) -> some View {
+    private func maneuverBanner(_ step: NavRoute.Step) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(formattedDistance(nav.distanceToManeuver))
                 .font(.title.bold())
@@ -226,16 +320,16 @@ struct ContentView: View {
         .foregroundStyle(.white)
         .background(Color.accentColor)
     }
+}
 
-    private func formattedDistance(_ meters: CLLocationDistance) -> String {
-        Measurement(value: meters, unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
-    }
+func formattedDistance(_ meters: CLLocationDistance) -> String {
+    Measurement(value: meters, unit: UnitLength.meters)
+        .formatted(.measurement(width: .abbreviated, usage: .road))
+}
 
-    private func formattedTime(_ seconds: TimeInterval) -> String {
-        Duration.seconds(seconds)
-            .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-    }
+func formattedTime(_ seconds: TimeInterval) -> String {
+    Duration.seconds(seconds)
+        .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
 }
 
 #Preview {
