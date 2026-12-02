@@ -117,7 +117,7 @@ enum OutingSuggester {
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = query
             request.region = region
-            request.regionPriority = .required
+            if #available(iOS 18.0, *) { request.regionPriority = .required }
             found += (try? await MKLocalSearch(request: request).start().mapItems) ?? []
         }
 
