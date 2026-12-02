@@ -17,6 +17,8 @@ import androidx.core.content.ContextCompat
 import com.musafirat.yolarkadasi.NavRoute
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.net.Router
+import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,14 +98,27 @@ object NavigationManager {
     /** Hedefe araç ya da yürüyüş rotası hesaplar ve önizleme olarak gösterir. */
     suspend fun preview(place: Place, walking: Boolean) {
         val from = location ?: throw IllegalStateException("Konum henüz bulunamadı.")
-        val routes = Router.route(listOf(from.latitude to from.longitude, place.latitude to place.longitude),
+        val routes = routeBetween(listOf(from.latitude to from.longitude, place.latitude to place.longitude),
             walking, alternates = 2)
         end()
         isWalking = walking
         stops = listOf(place)
         route = routes.first()
         alternatives = routes
+        Favorites.addRecent(place)
     }
+
+    /** Mevcut rotaya, asıl hedeften önce uğranacak bir ara nokta ekler. */
+    suspend fun addWaypoint(place: Place) {
+        val newRoute = calculateRoute(place)
+        stops = listOf(place) + stops
+        alternatives = emptyList()
+        if (isNavigating) begin(newRoute, "Ara nokta eklendi.") else route = newRoute
+    }
+
+    private suspend fun routeBetween(points: List<Pair<Double, Double>>, walking: Boolean, alternates: Int = 0) =
+        Router.route(points, walking, alternates,
+            avoidTolls = Settings.avoidTolls.value, avoidHighways = Settings.avoidHighways.value)
 
     /** Önizlemede başka bir rota seçeneğine geçer. */
     fun select(option: NavRoute) {
@@ -136,7 +151,7 @@ object NavigationManager {
 
     private suspend fun calculateRoute(to: Place): NavRoute {
         val from = location ?: throw IllegalStateException("Konum yok")
-        return Router.route(listOf(from.latitude to from.longitude, to.latitude to to.longitude), isWalking).first()
+        return routeBetween(listOf(from.latitude to from.longitude, to.latitude to to.longitude), isWalking).first()
     }
 
     private fun begin(route: NavRoute, intro: String) {
@@ -154,8 +169,10 @@ object NavigationManager {
     /** Bir durağa varıldı: ara noktaysa sıradakine devam et, asıl hedefse bitir. */
     private fun arrivedAtStop() {
         if (stops.size <= 1) {
+            val arrived = destination
             speech.speak("Hedefe ulaştınız.")
             end()
+            arrived?.let { Favorites.recordArrival(it) }
             return
         }
         stops = stops.drop(1)

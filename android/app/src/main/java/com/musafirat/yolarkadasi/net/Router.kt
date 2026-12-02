@@ -16,11 +16,23 @@ object Router {
      * @param points Başlangıç, varsa ara noktalar ve hedef: (enlem, boylam).
      * @return İlki önerilen rota olmak üzere seçenekler.
      */
-    suspend fun route(points: List<Pair<Double, Double>>, walking: Boolean, alternates: Int = 0): List<NavRoute> {
+    suspend fun route(
+        points: List<Pair<Double, Double>>,
+        walking: Boolean,
+        alternates: Int = 0,
+        avoidTolls: Boolean = false,
+        avoidHighways: Boolean = false,
+    ): List<NavRoute> {
         val request = JSONObject().apply {
             put("locations", JSONArray(points.map { (lat, lon) -> JSONObject().put("lat", lat).put("lon", lon) }))
             put("costing", if (walking) "pedestrian" else "auto")
             put("directions_options", JSONObject().put("language", "tr-TR").put("units", "kilometers"))
+            if (!walking && (avoidTolls || avoidHighways)) {
+                val auto = JSONObject()
+                if (avoidTolls) auto.put("use_tolls", 0.0)
+                if (avoidHighways) auto.put("use_highways", 0.0)
+                put("costing_options", JSONObject().put("auto", auto))
+            }
             if (alternates > 0 && points.size == 2) put("alternates", alternates)
         }
         val json = Http.getJson("$SERVER?json=" + URLEncoder.encode(request.toString(), "UTF-8"))

@@ -23,6 +23,20 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Search
@@ -59,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.map.OfflineMaps
+import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.nav.Geo
 import com.musafirat.yolarkadasi.nav.NavigationManager
 import com.musafirat.yolarkadasi.net.PlaceSearch
@@ -69,7 +84,7 @@ import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
 
-private enum class Screen { Map, Menu, Offline, PickRegion }
+private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings }
 
 @Composable
 fun MainScreen() {
@@ -81,8 +96,15 @@ fun MainScreen() {
     var selected by remember { mutableStateOf<Place?>(null) }
     var screen by remember { mutableStateOf(Screen.Map) }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    var navSearch by remember { mutableStateOf(false) }
+    var waypointCandidate by remember { mutableStateOf<Place?>(null) }
+    var saving by remember { mutableStateOf<Place?>(null) }
     BackHandler(enabled = screen != Screen.Map) {
-        screen = if (screen == Screen.Offline) Screen.Menu else if (screen == Screen.PickRegion) Screen.Offline else Screen.Map
+        screen = when (screen) {
+            Screen.Offline, Screen.Favorites, Screen.Settings -> Screen.Menu
+            Screen.PickRegion -> Screen.Offline
+            else -> Screen.Map
+        }
     }
 
     // Yönlendirme sürerken ekran kapanmasın.
@@ -129,7 +151,10 @@ fun MainScreen() {
             return@Box
         }
 
-        if (nav.isNavigating) {
+        if (nav.isNavigating && navSearch) {
+            SearchBox(onPick = { navSearch = false; waypointCandidate = it }, onMenu = null,
+                Modifier.align(Alignment.TopCenter), autoFocus = true, onDismiss = { navSearch = false })
+        } else if (nav.isNavigating) {
             ManeuverBanner(Modifier.align(Alignment.TopCenter))
         } else if (nav.route == null) {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
@@ -147,8 +172,9 @@ fun MainScreen() {
             ) { Icon(Icons.Filled.MyLocation, "Konumuma dön") }
 
             when {
-                nav.isNavigating -> NavigationBar(onEnd = { nav.end() })
+                nav.isNavigating -> NavigationBar(onEnd = { nav.end() }, onSearch = { navSearch = true })
                 nav.route != null -> PreviewPanel(
+                    onSave = { saving = nav.destination },
                     onMode = { walking -> nav.destination?.let { preview(it, walking) } },
                     onStart = { nav.start(); followRequest = 0 },
                     onClose = { nav.end(); selected = null; followRequest++ },
@@ -163,11 +189,82 @@ fun MainScreen() {
         }
 
         when (screen) {
-            Screen.Menu -> MenuScreen(onBack = { screen = Screen.Map }, onOffline = { screen = Screen.Offline })
+            Screen.Menu -> MenuScreen(
+                onBack = { screen = Screen.Map },
+                onOffline = { screen = Screen.Offline },
+                onFavorites = { screen = Screen.Favorites },
+                onSettings = { screen = Screen.Settings },
+            )
+            Screen.Favorites -> FavoritesScreen(onBack = { screen = Screen.Menu })
+            Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu })
             Screen.Offline -> OfflineScreen(onBack = { screen = Screen.Menu }, onAdd = { screen = Screen.PickRegion })
             else -> Unit
         }
     }
+
+    waypointCandidate?.let { place ->
+        AlertDialog(
+            onDismissRequest = { waypointCandidate = null },
+            title = { Text("Ara nokta olarak ekleyeyim mi?") },
+            text = { Text("${place.name} rotaya eklenir, sonra ${nav.destination?.name ?: "hedefe"} devam edilir.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    waypointCandidate = null
+                    scope.launch {
+                        try { nav.addWaypoint(place) } catch (_: Exception) { nav.say("Ara nokta eklenemedi.") }
+                    }
+                }) { Text("Ara nokta ekle") }
+            },
+            dismissButton = {
+                TextButton(onClick = { waypointCandidate = null; preview(place, nav.isWalking) }) { Text("Yeni hedef yap") }
+            },
+        )
+    }
+
+    saving?.let { place -> SavePlaceDialog(place, onDismiss = { saving = null }) }
+
+    Favorites.suggestion?.let { place ->
+        var name by remember(place) { mutableStateOf(place.name) }
+        AlertDialog(
+            onDismissRequest = { Favorites.suggestion = null },
+            title = { Text("Sık kullanılanlara ekleyeyim mi?") },
+            text = {
+                Column {
+                    Text("Buraya daha önce de gelmiştin.")
+                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
+                        label = { Text("Ad") }, modifier = Modifier.padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { Favorites.addFavorite(place, name); Favorites.suggestion = null }) { Text("Ekle") }
+            },
+            dismissButton = { TextButton(onClick = { Favorites.declineSuggestion(place) }) { Text("Hayır") } },
+        )
+    }
+}
+
+/** Yeri ev, iş ya da adıyla sık kullanılan olarak kaydeder. */
+@Composable
+private fun SavePlaceDialog(place: Place, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(place.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kaydet") },
+        text = {
+            Column {
+                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
+                    label = { Text("Ad") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+                    FilterChip(selected = false, onClick = { Favorites.setHome(place); onDismiss() },
+                        label = { Text("Ev olarak") }, leadingIcon = { Icon(Icons.Filled.Home, null, Modifier.size(18.dp)) })
+                    FilterChip(selected = false, onClick = { Favorites.setWork(place); onDismiss() },
+                        label = { Text("İş olarak") }, leadingIcon = { Icon(Icons.Filled.Work, null, Modifier.size(18.dp)) })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { Favorites.addFavorite(place, name); onDismiss() }) { Text("Sık kullanılanlara ekle") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
 }
 
 /** Haritada görünen alanı çevrimdışı bölge olarak indirir. */
@@ -208,10 +305,26 @@ private fun RegionPicker(map: MapLibreMap?, onDone: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun SearchBox(onPick: (Place) -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+private fun SearchBox(
+    onPick: (Place) -> Unit,
+    onMenu: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    autoFocus: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
+) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
+    var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoFocus) { if (autoFocus) focusRequester.requestFocus() }
+
+    fun pick(place: Place) {
+        focus.clearFocus()
+        results = emptyList()
+        query = ""
+        onPick(place)
+    }
 
     LaunchedEffect(query) {
         if (query.trim().length < 3) {
@@ -232,12 +345,14 @@ private fun SearchBox(onPick: (Place) -> Unit, onMenu: () -> Unit, modifier: Mod
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Nereye gidiyoruz?") },
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                    .onFocusChanged { focused = it.isFocused },
+                placeholder = { Text(if (onMenu == null) "Yol üstünde nereye uğrayalım?" else "Nereye gidiyoruz?") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Temizle") }
-                    else IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Menü") }
+                    else if (onDismiss != null) IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Kapat") }
+                    else if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Menü") }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -248,12 +363,7 @@ private fun SearchBox(onPick: (Place) -> Unit, onMenu: () -> Unit, modifier: Mod
                 LazyColumn {
                     items(results) { place ->
                         Column(
-                            Modifier.fillMaxWidth().clickable {
-                                focus.clearFocus()
-                                results = emptyList()
-                                query = ""
-                                onPick(place)
-                            }.padding(horizontal = 16.dp, vertical = 12.dp)
+                            Modifier.fillMaxWidth().clickable { pick(place) }.padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
                             Text(place.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (place.subtitle.isNotBlank()) {
@@ -265,12 +375,62 @@ private fun SearchBox(onPick: (Place) -> Unit, onMenu: () -> Unit, modifier: Mod
                     }
                 }
             }
+        } else if (query.isEmpty()) {
+            val shortcuts = listOfNotNull(Favorites.home, Favorites.work) + Favorites.favorites
+            if (focused) {
+                // Arama kutusuna dokununca: kayıtlı yerler ve son gidilenler.
+                val quick = shortcuts + Favorites.recents.filterNot { r -> shortcuts.any { it == r } }
+                if (quick.isNotEmpty()) {
+                    Card(Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(max = 360.dp)) {
+                        LazyColumn {
+                            items(quick) { place ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { pick(place) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val icon = when (place) {
+                                        Favorites.home -> Icons.Filled.Home
+                                        Favorites.work -> Icons.Filled.Work
+                                        in Favorites.favorites -> Icons.Filled.Star
+                                        else -> Icons.Filled.History
+                                    }
+                                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            } else if (shortcuts.isNotEmpty() && onMenu != null) {
+                // Tek dokunuşla eve / işe.
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    items(shortcuts) { place ->
+                        AssistChip(
+                            onClick = { pick(place) },
+                            label = { Text(place.name, maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    when (place) {
+                                        Favorites.home -> Icons.Filled.Home
+                                        Favorites.work -> Icons.Filled.Work
+                                        else -> Icons.Filled.Star
+                                    }, null, Modifier.size(18.dp),
+                                )
+                            },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PreviewPanel(onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
+private fun PreviewPanel(onSave: () -> Unit, onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
     val nav = NavigationManager
     val route = nav.route ?: return
     BottomCard {
@@ -282,6 +442,11 @@ private fun PreviewPanel(onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose
                     "${Geo.duration(route.duration)} · ${Geo.short(route.distance)} · Varış ${clock(nav.eta)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            val saved = nav.destination?.let { Favorites.isSaved(it) } == true
+            IconButton(onClick = onSave, enabled = !saved) {
+                Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, "Kaydet",
+                    tint = if (saved) Brand.Bronze else LocalContentColor.current)
             }
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Kapat") }
         }
@@ -344,7 +509,7 @@ private fun ManeuverBanner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NavigationBar(onEnd: () -> Unit) {
+private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit) {
     val nav = NavigationManager
     BottomCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,6 +518,7 @@ private fun NavigationBar(onEnd: () -> Unit) {
                 Text("${Geo.short(nav.remainingDistance)} · ${nav.destination?.name.orEmpty()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Yol üstünde uğra") }
             Button(
                 onClick = onEnd,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
