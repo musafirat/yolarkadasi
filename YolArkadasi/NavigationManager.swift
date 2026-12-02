@@ -31,6 +31,20 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     /// Asıl hedef (son durak).
     var destination: Place? { stops.last }
 
+    /// Asıl hedefe değil, sıradaki durağa kalan mesafe.
+    var remainingDistance: CLLocationDistance {
+        guard let route else { return 0 }
+        guard isNavigating else { return route.distance }
+        return distanceToManeuver + route.steps.dropFirst(upcomingIndex).reduce(0) { $0 + $1.distance }
+    }
+
+    /// Tahmini varış saati (sıradaki durağa).
+    var eta: Date? {
+        guard let route else { return nil }
+        let ratio = route.distance > 0 ? remainingDistance / route.distance : 1
+        return Date().addingTimeInterval(route.expectedTravelTime * ratio)
+    }
+
     var upcomingStep: NavRoute.Step? {
         guard isNavigating, let route, upcomingIndex < route.steps.count else { return nil }
         return route.steps[upcomingIndex]
@@ -90,6 +104,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.activityType = isWalking ? .fitness : .automotiveNavigation
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
+        TripRecorder.shared.begin(destination: destination?.name ?? "Hedef")
         begin(route, intro: "Rota başladı.")
     }
 
@@ -100,6 +115,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         route = nil
         stops = []
         SpeedMonitor.shared.reset()
+        TripRecorder.shared.finish()
         onChange?()
     }
 
@@ -170,6 +186,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         self.location = location
         guard isNavigating, let route, upcomingIndex < route.steps.count else { return }
         if !isWalking { SpeedMonitor.shared.update(location) }
+        TripRecorder.shared.add(location)
 
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.distance(from: step.startLocation)
