@@ -75,6 +75,13 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Predictor
+import com.musafirat.yolarkadasi.store.SavedRoutes
+import com.musafirat.yolarkadasi.QuickActions
+import android.widget.Toast
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import com.musafirat.yolarkadasi.net.PoiKind
 import com.musafirat.yolarkadasi.nav.SpeedMonitor
 import androidx.compose.material.icons.filled.CameraAlt
@@ -93,7 +100,7 @@ import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
 
-private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings }
+private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes }
 
 @Composable
 fun MainScreen() {
@@ -123,7 +130,7 @@ fun MainScreen() {
     }
     BackHandler(enabled = screen != Screen.Map) {
         screen = when (screen) {
-            Screen.Offline, Screen.Favorites, Screen.Settings -> Screen.Menu
+            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes -> Screen.Menu
             Screen.PickRegion -> Screen.Offline
             else -> Screen.Map
         }
@@ -147,6 +154,33 @@ fun MainScreen() {
                 loading = false
             }
         }
+    }
+
+    // Ana ekran aracı / kısayol: "eve git" vb. Konum hazır olunca rotayı başlat.
+    LaunchedEffect(QuickActions.pending, nav.location != null) {
+        val target = QuickActions.pending ?: return@LaunchedEffect
+        if (nav.location == null) return@LaunchedEffect
+        QuickActions.pending = null
+        val (place, walking) = QuickActions.resolve(target) ?: run {
+            error = if (target == QuickActions.CAR) "Kayıtlı park yeri yok." else "Önce ev / iş adresini kaydet."
+            return@LaunchedEffect
+        }
+        try {
+            nav.preview(place, walking)
+            nav.start()
+        } catch (_: Exception) {
+            error = "Rota bulunamadı. İnternet bağlantını kontrol et."
+        }
+    }
+
+    // Açılışta: bu saatte sık gidilen yer varsa rotasını hazırla.
+    var predicted by remember { mutableStateOf(false) }
+    LaunchedEffect(nav.location != null) {
+        val here = nav.location ?: return@LaunchedEffect
+        if (predicted) return@LaunchedEffect
+        predicted = true
+        if (!Settings.suggestFrequentRoute.value || nav.route != null || QuickActions.pending != null) return@LaunchedEffect
+        Predictor.predict(here.latitude, here.longitude)?.let { preview(it, walking = false) }
     }
 
     val bottomPanelPx = with(LocalDensity.current) { 220.dp.roundToPx() }
@@ -220,7 +254,7 @@ fun MainScreen() {
 
             when {
                 nav.isNavigating -> NavigationBar(onEnd = { nav.end() }, onSearch = { navSearch = true },
-                    onRoadside = { poiKind = it })
+                    onRoadside = { poiKind = it }, onShare = { shareEta(context) })
                 showCar && ParkingStore.parkedCar != null && nav.route == null && !loading -> ParkedCarPanel(
                     onWalk = {
                         val car = ParkingStore.parkedCar!!
@@ -234,6 +268,15 @@ fun MainScreen() {
                 nav.route != null -> PreviewPanel(
                     onSave = { saving = nav.destination },
                     onRoadside = { poiKind = it },
+                    onSaveRoute = {
+                        val route = nav.route
+                        val place = nav.destination
+                        if (route != null && place != null) {
+                            SavedRoutes.save(place, route)
+                            Toast.makeText(context, "Rota kaydedildi", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onShare = { shareEta(context) },
                     onMode = { walking -> nav.destination?.let { preview(it, walking) } },
                     onStart = { nav.start(); followRequest = 0 },
                     onClose = { nav.end(); selected = null; followRequest++ },
@@ -266,6 +309,8 @@ fun MainScreen() {
                 onOffline = { screen = Screen.Offline },
                 onFavorites = { screen = Screen.Favorites },
                 onSettings = { screen = Screen.Settings },
+                onHistory = { screen = Screen.History },
+                onSavedRoutes = { screen = Screen.SavedRoutes },
                 onParkHere = {
                     nav.location?.let { ParkingDetector.park(context, it.latitude, it.longitude); showCar = true }
                     screen = Screen.Map
@@ -273,6 +318,8 @@ fun MainScreen() {
             )
             Screen.Favorites -> FavoritesScreen(onBack = { screen = Screen.Menu })
             Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu })
+            Screen.History -> HistoryScreen(onBack = { screen = Screen.Menu })
+            Screen.SavedRoutes -> SavedRoutesScreen(onBack = { screen = Screen.Menu }, onStart = { screen = Screen.Map })
             Screen.Offline -> OfflineScreen(onBack = { screen = Screen.Menu }, onAdd = { screen = Screen.PickRegion })
             else -> Unit
         }
@@ -521,7 +568,12 @@ private fun SearchBox(
 }
 
 @Composable
-private fun PreviewPanel(onSave: () -> Unit, onRoadside: (PoiKind) -> Unit, onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
+private fun PreviewPanel(
+    onSave: () -> Unit,
+    onRoadside: (PoiKind) -> Unit,
+    onSaveRoute: () -> Unit,
+    onShare: () -> Unit,
+    onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
     val nav = NavigationManager
     val route = nav.route ?: return
     BottomCard {
@@ -540,6 +592,7 @@ private fun PreviewPanel(onSave: () -> Unit, onRoadside: (PoiKind) -> Unit, onMo
                 Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, "Kaydet",
                     tint = if (saved) Brand.Bronze else LocalContentColor.current)
             }
+            OverflowMenu(listOf("Rotayı kaydet" to onSaveRoute, "Varış saatini paylaş" to onShare))
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Kapat") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -601,7 +654,7 @@ private fun ManeuverBanner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (PoiKind) -> Unit) {
+private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (PoiKind) -> Unit, onShare: () -> Unit) {
     val nav = NavigationManager
     BottomCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -611,13 +664,26 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!nav.isWalking) RoadsideButton(onRoadside)
-            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Yol üstünde uğra") }
+            OverflowMenu(listOf("Yol üstünde bir yer ara" to onSearch, "Varış saatini paylaş" to onShare))
             Button(
                 onClick = onEnd,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.heightIn(min = 52.dp),
             ) { Text("Bitir", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+private fun OverflowMenu(items: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "Diğer") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items.forEach { (title, action) ->
+                DropdownMenuItem(text = { Text(title) }, onClick = { open = false; action() })
+            }
         }
     }
 }

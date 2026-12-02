@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import androidx.compose.material.icons.filled.Star
@@ -88,9 +89,15 @@ fun MenuScreen(
     onFavorites: () -> Unit,
     onSettings: () -> Unit,
     onParkHere: () -> Unit,
+    onHistory: () -> Unit,
+    onSavedRoutes: () -> Unit,
 ) {
     Page("Menü", onBack) {
         MenuRow(Icons.Filled.Star, "Sık kullanılanlar", "Ev, iş, kayıtlı yerler ve son gidilenler", onFavorites)
+        HorizontalDivider()
+        MenuRow(Icons.Filled.Directions, "Kayıtlı rotalar", "İnternetsiz sürülebilir", onSavedRoutes)
+        HorizontalDivider()
+        MenuRow(Icons.Filled.History, "Yolculuk geçmişi", "Mesafe, süre, hız", onHistory)
         HorizontalDivider()
         MenuRow(Icons.Filled.LocalParking, "Buraya park ettim", "Aracın yerini şimdi kaydet", onParkHere)
         HorizontalDivider()
@@ -170,6 +177,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             ParkingToggle()
             SectionTitle("Öneriler")
             Toggle("Sık gidilen yeri kaydetmeyi öner", Settings.suggestFavorites)
+            Toggle("Bu saatte sık gittiğin yere rotayı hazırla", Settings.suggestFrequentRoute)
         }
     }
 }
