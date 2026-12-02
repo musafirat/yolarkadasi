@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Vehicles
 import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.QuickActions
@@ -100,7 +101,7 @@ import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
 
-private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes }
+private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles }
 
 @Composable
 fun MainScreen() {
@@ -130,7 +131,7 @@ fun MainScreen() {
     }
     BackHandler(enabled = screen != Screen.Map) {
         screen = when (screen) {
-            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes -> Screen.Menu
+            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes, Screen.Vehicles -> Screen.Menu
             Screen.PickRegion -> Screen.Offline
             else -> Screen.Map
         }
@@ -193,6 +194,7 @@ fun MainScreen() {
             destination = nav.destination,
             parkedCar = ParkingStore.parkedCar?.let { it.latitude to it.longitude },
             isNavigating = nav.isNavigating,
+            dark = isNight(),
             followRequest = followRequest,
             bottomPaddingPx = bottomPanelPx,
             modifier = Modifier.fillMaxSize(),
@@ -293,6 +295,7 @@ fun MainScreen() {
         poiKind?.let { kind ->
             PoiScreen(kind, onBack = { poiKind = null }, onPick = { place ->
                 poiKind = null
+                if (kind == PoiKind.Fuel || kind == PoiKind.Charging) nav.fuelStops += place
                 if (nav.isNavigating) {
                     waypointCandidate = place
                 } else {
@@ -310,6 +313,7 @@ fun MainScreen() {
                 onFavorites = { screen = Screen.Favorites },
                 onSettings = { screen = Screen.Settings },
                 onHistory = { screen = Screen.History },
+                onVehicles = { screen = Screen.Vehicles },
                 onSavedRoutes = { screen = Screen.SavedRoutes },
                 onParkHere = {
                     nav.location?.let { ParkingDetector.park(context, it.latitude, it.longitude); showCar = true }
@@ -319,6 +323,7 @@ fun MainScreen() {
             Screen.Favorites -> FavoritesScreen(onBack = { screen = Screen.Menu })
             Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu })
             Screen.History -> HistoryScreen(onBack = { screen = Screen.Menu })
+            Screen.Vehicles -> VehiclesScreen(onBack = { screen = Screen.Menu })
             Screen.SavedRoutes -> SavedRoutesScreen(onBack = { screen = Screen.Menu }, onStart = { screen = Screen.Map })
             Screen.Offline -> OfflineScreen(onBack = { screen = Screen.Menu }, onAdd = { screen = Screen.PickRegion })
             else -> Unit
@@ -345,6 +350,18 @@ fun MainScreen() {
     }
 
     saving?.let { place -> SavePlaceDialog(place, onDismiss = { saving = null }) }
+
+    if (nav.suggestBreak) {
+        AlertDialog(
+            onDismissRequest = { nav.suggestBreak = false },
+            title = { Text("Mola zamanı") },
+            text = { Text("İki saattir yoldasın. Yakında bir mola yeri bakalım mı?") },
+            confirmButton = { TextButton(onClick = { nav.suggestBreak = false; poiKind = PoiKind.Rest }) { Text("Mola yeri bul") } },
+            dismissButton = { TextButton(onClick = { nav.suggestBreak = false }) { Text("Sonra") } },
+        )
+    }
+
+    if (nav.askFuelLog && Vehicles.selected != null) FuelLogDialog(onDismiss = { nav.askFuelLog = false })
 
     // İlk açılışta bir kez: park hatırlatması izinleri.
     if (!Settings.parkingAsked.value && screen == Screen.Map) {
@@ -585,6 +602,9 @@ private fun PreviewPanel(
                     "${Geo.duration(route.duration)} · ${Geo.short(route.distance)} · Varış ${clock(nav.eta)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!nav.isWalking) Vehicles.estimate(route.distance)?.let {
+                    Text(it.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             if (!nav.isWalking) RoadsideButton(onRoadside)
             val saved = nav.destination?.let { Favorites.isSaved(it) } == true
@@ -662,6 +682,9 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
                 Text(clock(nav.eta), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("${Geo.short(nav.remainingDistance)} · ${nav.destination?.name.orEmpty()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!nav.isWalking && Settings.navShowFuel.value) Vehicles.estimate(nav.remainingDistance)?.let {
+                    Text(it.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             if (!nav.isWalking) RoadsideButton(onRoadside)
             OverflowMenu(listOf("Yol üstünde bir yer ara" to onSearch, "Varış saatini paylaş" to onShare))

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import androidx.compose.material.icons.filled.Star
@@ -91,9 +92,12 @@ fun MenuScreen(
     onParkHere: () -> Unit,
     onHistory: () -> Unit,
     onSavedRoutes: () -> Unit,
+    onVehicles: () -> Unit,
 ) {
     Page("Menü", onBack) {
         MenuRow(Icons.Filled.Star, "Sık kullanılanlar", "Ev, iş, kayıtlı yerler ve son gidilenler", onFavorites)
+        HorizontalDivider()
+        MenuRow(Icons.Filled.DirectionsCar, "Araçlarım ve yakıt", "Yakıt tahmini, dolum, bakım hatırlatması", onVehicles)
         HorizontalDivider()
         MenuRow(Icons.Filled.Directions, "Kayıtlı rotalar", "İnternetsiz sürülebilir", onSavedRoutes)
         HorizontalDivider()
@@ -169,6 +173,10 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Yönlendirme ekranı")
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
+            Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            SectionTitle("Sürüş")
+            Toggle("2 saatte bir mola öner", Settings.breakReminder)
+            Toggle("Gün batımından sonra gece modu", Settings.autoNightMode)
             SectionTitle("Akaryakıt markaları")
             ChoiceEditor(Settings.fuelBrands, "Marka ekle")
             SectionTitle("Otopark işletmecileri")

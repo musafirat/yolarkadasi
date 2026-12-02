@@ -30,11 +30,17 @@ object Settings {
     val autoParking = Flag("autoParking", false)
     /** Uygulama açılınca, bu saatte sık gidilen yere rotayı önceden göster. */
     val suggestFrequentRoute = Flag("suggestFrequentRoute", true)
+    /** 2 saatten uzun sürüşte mola önerisi. */
+    val breakReminder = Flag("breakReminder", true)
+    /** Gün batımından sonra koyu harita ve tema; kapalıysa telefonun ayarı geçerli. */
+    val autoNightMode = Flag("autoNightMode", true)
     val parkingAsked = Flag("parkingAsked", false)
 
     // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).
     val navShowSpeed = Flag("navShowSpeed", true)
     val navShowRadarButton = Flag("navShowRadarButton", true)
+    /** Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı. */
+    val navShowFuel = Flag("navShowFuel", false)
 
     val defaultFuelBrands = listOf(
         "Opet", "Shell", "Petrol Ofisi", "BP", "TotalEnergies", "Aytemiz", "Lukoil",

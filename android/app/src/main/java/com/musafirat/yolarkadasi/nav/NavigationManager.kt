@@ -20,6 +20,7 @@ import com.musafirat.yolarkadasi.net.Router
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.Trips
+import com.musafirat.yolarkadasi.store.Vehicles
 import com.musafirat.yolarkadasi.store.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,14 @@ object NavigationManager {
         private set
     var distanceToManeuver by mutableDoubleStateOf(0.0)
         private set
+    /** Benzinlik / şarj durağına varıldı: "Ne kadar aldın?" sorulsun. */
+    var askFuelLog by mutableStateOf(false)
+    /** Benzinlik ya da şarj listesinden seçilen duraklar. */
+    val fuelStops = mutableSetOf<Place>()
+    /** 2 saatten uzun sürüşte mola önerisi gösterilsin mi. */
+    var suggestBreak by mutableStateOf(false)
+    private var drivingSince: Long? = null
+    private var stoppedSince: Long? = null
 
     val destination: Place? get() = stops.lastOrNull()
 
@@ -136,6 +145,8 @@ object NavigationManager {
         listen()
         ContextCompat.startForegroundService(context, Intent(context, NavigationService::class.java))
         Trips.begin(destination?.name ?: "Hedef", isWalking)
+        drivingSince = System.currentTimeMillis()
+        stoppedSince = null
         begin(route, "Rota başladı.")
     }
 
@@ -156,7 +167,7 @@ object NavigationManager {
         stops = emptyList()
         alternatives = emptyList()
         SpeedMonitor.reset()
-        Trips.finish()
+        Trips.finish()?.let { if (!it.walking) Vehicles.addDistance(it.distance) }
         if (wasNavigating) {
             context.stopService(Intent(context, NavigationService::class.java))
             listen()
@@ -183,6 +194,7 @@ object NavigationManager {
 
     /** Bir durağa varıldı: ara noktaysa sıradakine devam et, asıl hedefse bitir. */
     private fun arrivedAtStop() {
+        stops.firstOrNull()?.let { if (fuelStops.remove(it)) askFuelLog = true }
         if (stops.size <= 1) {
             val arrived = destination
             speech.speak("Hedefe ulaştınız.")
@@ -253,7 +265,10 @@ object NavigationManager {
         val route = route ?: return
         if (!isNavigating || upcomingIndex >= route.steps.size) return
 
-        if (!isWalking) SpeedMonitor.update(location)
+        if (!isWalking) {
+            SpeedMonitor.update(location)
+            checkBreak(location)
+        }
         Trips.add(location)
         val step = route.steps[upcomingIndex]
         distanceToManeuver = Geo.distance(location.latitude, location.longitude, step.latitude, step.longitude)
@@ -281,6 +296,23 @@ object NavigationManager {
             if (off > (if (isWalking) 40 else 60)) reroute()
         }
         NavigationService.refresh(context)
+    }
+
+    /** 2 saat aralıksız sürüşte mola önerir. 10 dakikadan uzun durmak molayı sayılır. */
+    private fun checkBreak(location: Location) {
+        val now = System.currentTimeMillis()
+        if (location.hasSpeed() && location.speed < 1) {
+            val since = stoppedSince ?: now
+            stoppedSince = since
+            if (now - since > 10 * 60_000) drivingSince = now
+        } else {
+            stoppedSince = null
+        }
+        val since = drivingSince ?: return
+        if (!Settings.breakReminder.value || now - since < 2 * 3600_000) return
+        drivingSince = now
+        suggestBreak = true
+        speech.speak("İki saattir yoldasın. Mola vermek ister misin?")
     }
 
     private fun reroute() {
