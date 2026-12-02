@@ -54,7 +54,12 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let route = nav.route {
-                routePanel(route)
+                VStack(spacing: 8) {
+                    if nav.isNavigating && nav.transportType != .walking {
+                        speedRow
+                    }
+                    routePanel(route)
+                }
             } else {
                 parkingButton
             }
@@ -276,6 +281,25 @@ struct ContentView: View {
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    // MARK: - Hız ve radar
+
+    private var speedRow: some View {
+        HStack(alignment: .bottom) {
+            SpeedView()
+            Spacer()
+            Button {
+                guard let location = nav.location else { return }
+                SpeedMonitor.shared.addUserCamera(at: location.coordinate)
+                nav.say("Radar noktası kaydedildi.")
+            } label: {
+                Label("Radar ekle", systemImage: "camera.metering.center.weighted")
+            }
+            .buttonStyle(.bordered)
+            .background(.regularMaterial, in: Capsule())
+        }
+        .padding(.horizontal)
     }
 
     // MARK: - Park
