@@ -50,7 +50,7 @@ object SavedRoutes {
         .put("lat", s.place.latitude).put("lon", s.place.longitude)
         .put("distance", s.route.distance).put("duration", s.route.duration).put("walking", s.route.isWalking)
         .put("steps", JSONArray(s.route.steps.map {
-            JSONObject().put("i", it.instruction).put("d", it.distance).put("lat", it.latitude).put("lon", it.longitude)
+            JSONObject().put("i", it.instruction).put("d", it.distance).put("lat", it.latitude).put("lon", it.longitude).put("t", it.type)
         }))
         // Dosya küçük kalsın: koordinatlar 6 basamak, düz dizi.
         .put("points", JSONArray(s.route.points.flatMap { listOf(it.first, it.second) }))
@@ -58,7 +58,7 @@ object SavedRoutes {
     private fun fromJson(o: JSONObject): Saved {
         val steps = o.getJSONArray("steps").let { a ->
             (0 until a.length()).map { a.getJSONObject(it) }.map {
-                NavRoute.Step(it.getString("i"), it.getDouble("d"), it.getDouble("lat"), it.getDouble("lon"))
+                NavRoute.Step(it.getString("i"), it.getDouble("d"), it.getDouble("lat"), it.getDouble("lon"), it.optInt("t"))
             }
         }
         val flat = o.getJSONArray("points")

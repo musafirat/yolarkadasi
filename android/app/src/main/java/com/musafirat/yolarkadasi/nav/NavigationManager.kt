@@ -93,6 +93,12 @@ object NavigationManager {
     private var lastOffRouteCheck = 0L
     private var listening = false
     private var appVisible = true
+    /** Android Auto ekranı açık: uygulama arkadayken de konum dinlensin. */
+    var carActive = false
+        set(value) {
+            field = value
+            listen()
+        }
 
     val hasTurkishVoice: Boolean get() = speech.hasTurkishVoice
 
@@ -241,7 +247,7 @@ object NavigationManager {
             locationManager.removeUpdates(listener)
             listening = false
         }
-        if (!isNavigating && !appVisible) return
+        if (!isNavigating && !appVisible && !carActive) return
         if (!LocationPermission.granted(context)) return
         val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             locationManager.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER
