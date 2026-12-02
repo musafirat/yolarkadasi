@@ -17,6 +17,15 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings as SettingsIcon
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +42,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musafirat.yolarkadasi.map.OfflineMaps
+import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,10 +79,95 @@ fun MenuRow(icon: ImageVector, title: String, subtitle: String? = null, onClick:
 }
 
 @Composable
-fun MenuScreen(onBack: () -> Unit, onOffline: () -> Unit) {
+fun MenuScreen(onBack: () -> Unit, onOffline: () -> Unit, onFavorites: () -> Unit, onSettings: () -> Unit) {
     Page("Menü", onBack) {
+        MenuRow(Icons.Filled.Star, "Sık kullanılanlar", "Ev, iş, kayıtlı yerler ve son gidilenler", onFavorites)
+        HorizontalDivider()
         MenuRow(Icons.Filled.Download, "Çevrimdışı haritalar", "Bölge indir, internet harcamasın", onOffline)
         HorizontalDivider()
+        MenuRow(Icons.Filled.SettingsIcon, "Ayarlar", "Rota tercihleri ve öneriler", onSettings)
+        HorizontalDivider()
+    }
+}
+
+@Composable
+fun FavoritesScreen(onBack: () -> Unit) {
+    Page("Sık kullanılanlar", onBack) {
+        Text(
+            "Bir yeri kaydetmek için arayıp rota önizlemesindeki yıldıza dokun.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+        LazyColumn {
+            Favorites.home?.let { home ->
+                item { PlaceRow(Icons.Filled.Home, home.name) { Favorites.saveHome(null) } }
+            }
+            Favorites.work?.let { work ->
+                item { PlaceRow(Icons.Filled.Work, work.name) { Favorites.saveWork(null) } }
+            }
+            items(Favorites.favorites) { place ->
+                PlaceRow(Icons.Filled.Star, place.name) { Favorites.removeFavorite(place) }
+            }
+            if (Favorites.recents.isNotEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Son gidilenler", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { Favorites.clearRecents() }) { Text("Temizle") }
+                    }
+                }
+                items(Favorites.recents) { place ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                        Icon(Icons.Filled.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(16.dp))
+                        Text(place.name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceRow(icon: ImageVector, name: String, onDelete: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Text(name, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Sil") }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    Page("Ayarlar", onBack) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SectionTitle("Rota")
+            Toggle("Ücretli yollardan kaçın", Settings.avoidTolls)
+            Toggle("Otoyollardan kaçın", Settings.avoidHighways)
+            SectionTitle("Öneriler")
+            Toggle("Sık gidilen yeri kaydetmeyi öner", Settings.suggestFavorites)
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+}
+
+@Composable
+fun Toggle(title: String, flag: Settings.Flag) {
+    Row(
+        Modifier.fillMaxWidth().clickable { flag.value = !flag.value }.padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, modifier = Modifier.weight(1f))
+        Switch(checked = flag.value, onCheckedChange = { flag.value = it })
     }
 }
 
