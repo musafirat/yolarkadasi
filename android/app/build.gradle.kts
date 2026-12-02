@@ -15,6 +15,8 @@ android {
         // CI her derlemede numarayı artırır; telefondaki uygulama üstüne güncellenir.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.$versionCode"
+        // Telefonlar ARM işlemcili; emülatör (x86) kütüphaneleri APK'yı boşuna büyütür.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {

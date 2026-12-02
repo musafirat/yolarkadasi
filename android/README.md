@@ -9,6 +9,7 @@ iOS uygulamasının Android (Kotlin + Jetpack Compose) sürümü. API anahtarı 
 | MKDirections rota | Valhalla (FOSSGIS sunucusu), Türkçe talimatlar |
 | AVSpeechSynthesizer | Android TextToSpeech (Türkçe) |
 | CarPlay | Android Auto (sonraki adımlarda) |
+| Harita önbelleği | Menü > Çevrimdışı haritalar: bölge indir, 30 günde bir Wi-Fi'de yenilenir |
 
 ## Kurulum
 1. GitHub'da **Releases** sayfasından en son `YolArkadasi-android-v….apk` dosyasını telefona indir.
