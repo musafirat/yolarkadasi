@@ -37,6 +37,25 @@ object Geo {
         return best
     }
 
+    /** Çizgiden örnek noktalar: aralarında yaklaşık `spacing` metre, en fazla `limit` tane. */
+    fun samplePoints(points: List<Pair<Double, Double>>, spacing: Double, limit: Int): List<Pair<Double, Double>> {
+        val result = mutableListOf<Pair<Double, Double>>()
+        var last: Pair<Double, Double>? = null
+        for (p in points) {
+            if (last == null || distance(last.first, last.second, p.first, p.second) >= spacing) {
+                result += p
+                last = p
+            }
+        }
+        if (result.size <= limit) return result
+        val step = result.size.toDouble() / limit
+        return (0 until limit).map { result[(it * step).toInt()] }
+    }
+
+    /** Çizgi üzerinde noktaya en yakın köşenin sırası (rotada ne kadar ilerlendiğini bulmak için). */
+    fun nearestIndex(lat: Double, lon: Double, points: List<Pair<Double, Double>>): Int =
+        points.indices.minByOrNull { distance(lat, lon, points[it].first, points[it].second) } ?: 0
+
     /** Sesli okuma için: "300 metre", "1,5 kilometre". */
     fun spoken(meters: Double): String {
         if (meters >= 1000) {

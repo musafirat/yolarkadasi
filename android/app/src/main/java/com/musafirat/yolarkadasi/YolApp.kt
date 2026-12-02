@@ -3,6 +3,7 @@ package com.musafirat.yolarkadasi
 import android.app.Application
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.nav.NavigationManager
+import com.musafirat.yolarkadasi.nav.SpeedMonitor
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import com.musafirat.yolarkadasi.parking.ParkingStore
 import com.musafirat.yolarkadasi.store.Favorites
@@ -16,6 +17,7 @@ class YolApp : Application() {
         Settings.init(this)
         Favorites.init(this)
         ParkingStore.init(this)
+        SpeedMonitor.init(this)
         NavigationManager.init(this)
         OfflineMaps.init(this)
     }

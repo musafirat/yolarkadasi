@@ -75,6 +75,9 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.net.PoiKind
+import com.musafirat.yolarkadasi.nav.SpeedMonitor
+import androidx.compose.material.icons.filled.CameraAlt
 import com.musafirat.yolarkadasi.store.Settings
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import com.musafirat.yolarkadasi.parking.ParkingStore
@@ -106,6 +109,8 @@ fun MainScreen() {
     var waypointCandidate by remember { mutableStateOf<Place?>(null) }
     var saving by remember { mutableStateOf<Place?>(null) }
     var showCar by remember { mutableStateOf(false) }
+    var poiKind by remember { mutableStateOf<PoiKind?>(null) }
+    BackHandler(enabled = poiKind != null) { poiKind = null }
     val context = LocalContext.current
     val enableParking = rememberParkingEnabler()
     val takePhoto = rememberPhotoTaker()
@@ -191,6 +196,22 @@ fun MainScreen() {
                     contentColor = Color.White,
                 ) { Icon(Icons.Filled.LocalParking, "Aracım") }
             }
+            if (nav.isNavigating && !nav.isWalking) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Bottom) {
+                    if (Settings.navShowSpeed.value) SpeedBadge()
+                    Spacer(Modifier.weight(1f))
+                    if (Settings.navShowRadarButton.value) {
+                        SmallFloatingActionButton(
+                            onClick = {
+                                nav.location?.let { SpeedMonitor.addUserCamera(it.latitude, it.longitude) }
+                                nav.say("Radar eklendi.")
+                            },
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ) { Icon(Icons.Filled.CameraAlt, "Radar ekle") }
+                    }
+                }
+            }
             SmallFloatingActionButton(
                 onClick = { followRequest++ },
                 modifier = Modifier.padding(end = 16.dp, bottom = 12.dp),
@@ -198,7 +219,8 @@ fun MainScreen() {
             ) { Icon(Icons.Filled.MyLocation, "Konumuma dön") }
 
             when {
-                nav.isNavigating -> NavigationBar(onEnd = { nav.end() }, onSearch = { navSearch = true })
+                nav.isNavigating -> NavigationBar(onEnd = { nav.end() }, onSearch = { navSearch = true },
+                    onRoadside = { poiKind = it })
                 showCar && ParkingStore.parkedCar != null && nav.route == null && !loading -> ParkedCarPanel(
                     onWalk = {
                         val car = ParkingStore.parkedCar!!
@@ -211,6 +233,7 @@ fun MainScreen() {
                 )
                 nav.route != null -> PreviewPanel(
                     onSave = { saving = nav.destination },
+                    onRoadside = { poiKind = it },
                     onMode = { walking -> nav.destination?.let { preview(it, walking) } },
                     onStart = { nav.start(); followRequest = 0 },
                     onClose = { nav.end(); selected = null; followRequest++ },
@@ -222,6 +245,19 @@ fun MainScreen() {
                     onClose = { error = null; selected = null },
                 )
             }
+        }
+
+        poiKind?.let { kind ->
+            PoiScreen(kind, onBack = { poiKind = null }, onPick = { place ->
+                poiKind = null
+                if (nav.isNavigating) {
+                    waypointCandidate = place
+                } else {
+                    scope.launch {
+                        try { nav.addWaypoint(place) } catch (_: Exception) { error = "Ara nokta eklenemedi." }
+                    }
+                }
+            })
         }
 
         when (screen) {
@@ -485,7 +521,7 @@ private fun SearchBox(
 }
 
 @Composable
-private fun PreviewPanel(onSave: () -> Unit, onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
+private fun PreviewPanel(onSave: () -> Unit, onRoadside: (PoiKind) -> Unit, onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
     val nav = NavigationManager
     val route = nav.route ?: return
     BottomCard {
@@ -498,6 +534,7 @@ private fun PreviewPanel(onSave: () -> Unit, onMode: (Boolean) -> Unit, onStart:
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (!nav.isWalking) RoadsideButton(onRoadside)
             val saved = nav.destination?.let { Favorites.isSaved(it) } == true
             IconButton(onClick = onSave, enabled = !saved) {
                 Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, "Kaydet",
@@ -564,7 +601,7 @@ private fun ManeuverBanner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit) {
+private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (PoiKind) -> Unit) {
     val nav = NavigationManager
     BottomCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -573,6 +610,7 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit) {
                 Text("${Geo.short(nav.remainingDistance)} · ${nav.destination?.name.orEmpty()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (!nav.isWalking) RoadsideButton(onRoadside)
             IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Yol üstünde uğra") }
             Button(
                 onClick = onEnd,
