@@ -17,7 +17,12 @@ struct MenuView: View {
                         }
                     }
                     NavigationLink("Sık kullanılanlar") {
-                        FavoritesView()
+                        FavoritesView { place in
+                            dismiss()
+                            Task {
+                                try? await NavigationManager.shared.preview(to: place, by: .automobile)
+                            }
+                        }
                     }
                     NavigationLink("Kayıtlı rotalar") {
                         SavedRoutesView { dismiss() }
@@ -42,6 +47,18 @@ struct MenuView: View {
                     Text("Yönlendirme ekranı")
                 } footer: {
                     Text("Varış saati ve kalan mesafe her zaman görünür.")
+                }
+                Section {
+                    ParkingToggle()
+                    Button("Uygulama izinleri", systemImage: "gear") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                } header: {
+                    Text("Park algılama")
+                } footer: {
+                    Text("Araçtan inince park yerini kaydeder, 200 m kala haber verir. \"Her zaman\" konum ve hareket izni gerekir.")
                 }
                 Section("Ayarlar") {
                     NavigationLink("Aracım ve yakıt") {
@@ -119,6 +136,14 @@ struct NavigationScreenToggles: View {
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
         Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
         Toggle("Gün batımında gece modu", isOn: $settings.autoNightMode)
+    }
+}
+
+struct ParkingToggle: View {
+    @Bindable private var settings = SettingsStore.shared
+
+    var body: some View {
+        Toggle("Otomatik park algılama", isOn: $settings.autoParking)
     }
 }
 

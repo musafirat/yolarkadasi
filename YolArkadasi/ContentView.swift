@@ -27,6 +27,10 @@ struct ContentView: View {
     @State private var showMenu = false
     @State private var showDeparturePlanner = false
     @State private var departures = DepartureScheduler.shared
+    @State private var settings = SettingsStore.shared
+    /// "Ev ekle" / "İş ekle"ye dokunulunca: sıradaki seçilen yer bu adrese kaydedilir.
+    @State private var settingSlot: String?
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         Map(position: $position) {
@@ -143,6 +147,12 @@ struct ContentView: View {
             Text("\(place.name), \(nav.destination?.name ?? "hedef") yolunda uğranacak durak olur.")
         }
         .onOpenURL { QuickNavigation.handle($0) }
+        .fullScreenCover(isPresented: Binding(get: { !settings.onboardingDone }, set: { _ in })) {
+            OnboardingView {
+                settings.onboardingDone = true
+                NavigationManager.shared.requestLocationPermission()
+            }
+        }
         .onChange(of: nav.route) { _, route in
             // Rota değiştiğinde (yeni hedef ya da yeniden hesaplama) kamerayı ayarla.
             guard let route else {
@@ -154,6 +164,11 @@ struct ContentView: View {
                     ? .userLocation(followsHeading: true, fallback: .automatic)
                     : .rect(route.polyline.boundingMapRect)
             }
+        }
+        .onChange(of: nav.isNavigating) { _, navigating in
+            // Siri, widget, planlı çıkış ya da CarPlay'den başlayınca da kamera sürüş görünümüne geçsin.
+            guard navigating else { return }
+            withAnimation { position = .userLocation(followsHeading: true, fallback: .automatic) }
         }
         .task { await suggestFrequentDestination() }
         .onChange(of: scenePhase) { _, phase in
@@ -195,6 +210,13 @@ struct ContentView: View {
     private func pick(_ place: Place) {
         results = []
         completer.clear()
+        if let slot = settingSlot {
+            slot == "Ev" ? favorites.setHome(place) : favorites.setWork(place)
+            settingSlot = nil
+            query = ""
+            searchFocused = false
+            return
+        }
         searchWhileNavigating = false
         if nav.isNavigating {
             pendingPlace = place
@@ -236,7 +258,8 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Nereye gitmek istiyorsun?", text: $query)
+                    TextField(settingSlot.map { "\($0) adresini ara" } ?? "Nereye gitmek istiyorsun?", text: $query)
+                        .focused($searchFocused)
                         .submitLabel(.search)
                         .onSubmit { Task { await search() } }
                     if !query.isEmpty {
@@ -261,6 +284,17 @@ struct ContentView: View {
                 .accessibilityLabel("Menü")
             }
 
+            if let slot = settingSlot {
+                HStack {
+                    Label("\(slot) adresini ara ve listeden seç", systemImage: slot == "Ev" ? "house.fill" : "briefcase.fill")
+                        .font(.subheadline)
+                    Spacer()
+                    Button("Vazgeç") {
+                        settingSlot = nil
+                        searchFocused = false
+                    }
+                }
+            }
             if !results.isEmpty {
                 resultsList
             } else if !query.isEmpty && !completer.suggestions.isEmpty {
@@ -317,6 +351,11 @@ struct ContentView: View {
                         Label(place.name, systemImage: "star.fill")
                     }
                     .buttonStyle(.borderedProminent)
+                    .contextMenu {
+                        Button("Sık kullanılanlardan çıkar", systemImage: "star.slash", role: .destructive) {
+                            favorites.removeFavorite(place)
+                        }
+                    }
                 }
                 ForEach(favorites.recents) { place in
                     Button {
@@ -325,6 +364,7 @@ struct ContentView: View {
                         Label(place.name, systemImage: "clock")
                     }
                     .buttonStyle(.bordered)
+                    .contextMenu { saveMenu(place) }
                 }
             }
         }
@@ -335,13 +375,33 @@ struct ContentView: View {
             if let place {
                 pick(place)
             } else {
-                errorMessage = "\(title) adresini kaydetmek için bir arama sonucuna uzun bas ve \"\(title) olarak kaydet\"i seç."
+                settingSlot = title
+                searchFocused = true
             }
         } label: {
             Label(place == nil ? "\(title) ekle" : title, systemImage: systemImage)
         }
         .buttonStyle(.borderedProminent)
         .tint(place == nil ? Color.gray : Color.accentColor)
+        .contextMenu {
+            if place != nil {
+                Button("Adresi değiştir", systemImage: "pencil") {
+                    settingSlot = title
+                    searchFocused = true
+                }
+                Button("Kaldır", systemImage: "trash", role: .destructive) {
+                    title == "Ev" ? favorites.setHome(nil) : favorites.setWork(nil)
+                }
+            }
+        }
+    }
+
+    /// Uzun basınca: ev, iş ya da sık kullanılan olarak kaydet.
+    @ViewBuilder
+    private func saveMenu(_ place: Place) -> some View {
+        Button("Ev olarak kaydet", systemImage: "house") { favorites.setHome(place) }
+        Button("İş olarak kaydet", systemImage: "briefcase") { favorites.setWork(place) }
+        Button("Sık kullanılanlara ekle", systemImage: "star") { favorites.addFavorite(place) }
     }
 
     private var resultsList: some View {
@@ -361,11 +421,7 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 8)
                     }
-                    .contextMenu {
-                        Button("Ev olarak kaydet", systemImage: "house") { favorites.setHome(Place(item)) }
-                        Button("İş olarak kaydet", systemImage: "briefcase") { favorites.setWork(Place(item)) }
-                        Button("Sık kullanılanlara ekle", systemImage: "star") { favorites.addFavorite(Place(item)) }
-                    }
+                    .contextMenu { saveMenu(Place(item)) }
                     Divider()
                 }
             }
