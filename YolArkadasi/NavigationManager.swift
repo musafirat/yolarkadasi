@@ -150,8 +150,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     /// Bir durağa varıldı: ara noktaysa sıradakine devam et, asıl hedefse bitir.
     private func arrivedAtStop() {
         guard stops.count > 1 else {
+            let arrived = destination
             speech.speak("Hedefe ulaştınız.")
             end()
+            if let arrived { FavoritesStore.shared.recordArrival(at: arrived) }
             return
         }
         stops.removeFirst()

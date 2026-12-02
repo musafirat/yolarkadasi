@@ -8,6 +8,9 @@ struct MenuView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink("Sık kullanılanlar") {
+                        FavoritesView()
+                    }
                     NavigationLink("Kayıtlı rotalar") {
                         SavedRoutesView { dismiss() }
                     }

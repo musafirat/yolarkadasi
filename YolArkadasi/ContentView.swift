@@ -5,6 +5,8 @@ struct ContentView: View {
     private let nav = NavigationManager.shared
     @State private var parking = ParkingStore.shared
     @State private var favorites = FavoritesStore.shared
+    @State private var completer = SearchCompleter()
+    @State private var suggestionName = ""
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
@@ -115,6 +117,27 @@ struct ContentView: View {
                     : .rect(route.polyline.boundingMapRect)
             }
         }
+        .onChange(of: query) { _, text in
+            results = []
+            completer.update(text, region: visibleRegion)
+        }
+        .alert(
+            "Burayı sık kullanılanlara ekleyeyim mi?",
+            isPresented: Binding(get: { favorites.suggestion != nil }, set: { if !$0 { favorites.suggestion = nil } }),
+            presenting: favorites.suggestion
+        ) { place in
+            TextField("Ad", text: $suggestionName)
+            Button("Ekle") {
+                favorites.addFavorite(place, name: suggestionName)
+                favorites.suggestion = nil
+            }
+            Button("Hayır", role: .cancel) { favorites.declineSuggestion(place) }
+        } message: { place in
+            Text("\(place.name) adresine daha önce de gitmiştin.")
+        }
+        .onChange(of: favorites.suggestion) { _, place in
+            suggestionName = place?.name ?? ""
+        }
         .alert(errorMessage ?? "", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -129,6 +152,7 @@ struct ContentView: View {
     /// Yönlendirme sürüyorsa ara nokta olarak eklensin mi diye sorar.
     private func pick(_ place: Place) {
         results = []
+        completer.clear()
         searchWhileNavigating = false
         if nav.isNavigating {
             pendingPlace = place
@@ -173,14 +197,48 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
             }
 
-            if results.isEmpty {
-                favoritesRow
-            } else {
+            if !results.isEmpty {
                 resultsList
+            } else if !query.isEmpty && !completer.suggestions.isEmpty {
+                suggestionsList
+            } else {
+                favoritesRow
             }
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    /// Yazarken çıkan adres ve yer önerileri.
+    private var suggestionsList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(completer.suggestions, id: \.self) { suggestion in
+                    Button {
+                        Task {
+                            if let place = await SearchCompleter.place(for: suggestion) {
+                                pick(place)
+                            } else {
+                                errorMessage = "Bu yer bulunamadı."
+                            }
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(suggestion.title).foregroundStyle(.primary)
+                            if !suggestion.subtitle.isEmpty {
+                                Text(suggestion.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                    }
+                    Divider()
+                }
+            }
+        }
+        .frame(maxHeight: 300)
     }
 
     private var favoritesRow: some View {
@@ -188,6 +246,14 @@ struct ContentView: View {
             HStack {
                 favoriteChip("Ev", systemImage: "house.fill", place: favorites.home)
                 favoriteChip("İş", systemImage: "briefcase.fill", place: favorites.work)
+                ForEach(favorites.favorites) { place in
+                    Button {
+                        pick(place)
+                    } label: {
+                        Label(place.name, systemImage: "star.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
                 ForEach(favorites.recents) { place in
                     Button {
                         pick(place)
@@ -234,6 +300,7 @@ struct ContentView: View {
                     .contextMenu {
                         Button("Ev olarak kaydet", systemImage: "house") { favorites.setHome(Place(item)) }
                         Button("İş olarak kaydet", systemImage: "briefcase") { favorites.setWork(Place(item)) }
+                        Button("Sık kullanılanlara ekle", systemImage: "star") { favorites.addFavorite(Place(item)) }
                     }
                     Divider()
                 }
@@ -252,6 +319,7 @@ struct ContentView: View {
 
         do {
             let response = try await MKLocalSearch(request: request).start()
+            completer.clear()
             results = response.mapItems
         } catch {
             results = []
