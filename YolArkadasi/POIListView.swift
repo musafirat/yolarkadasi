@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 
 enum POIKind: String, Identifiable {
-    case fuel, charging, parking
+    case fuel, charging, parking, rest
     var id: String { rawValue }
 
     var title: String {
@@ -10,6 +10,7 @@ enum POIKind: String, Identifiable {
         case .fuel: "Yol üstü benzinlikler"
         case .charging: "Yol üstü şarj istasyonları"
         case .parking: "Hedefe yakın otoparklar"
+        case .rest: "Yakındaki mola yerleri"
         }
     }
 
@@ -18,6 +19,7 @@ enum POIKind: String, Identifiable {
         case .fuel: .gasStation
         case .charging: .evCharger
         case .parking: .parking
+        case .rest: .restaurant
         }
     }
 }
@@ -39,7 +41,7 @@ struct POIListView: View {
             settings.selectedFuelBrands.isEmpty ? nil : "Sadece: " + settings.selectedFuelBrands.sorted().joined(separator: ", ")
         case .parking:
             settings.selectedParkingOperators.isEmpty ? nil : "Sadece: " + settings.selectedParkingOperators.sorted().joined(separator: ", ")
-        case .charging:
+        case .charging, .rest:
             nil
         }
     }
@@ -103,13 +105,20 @@ struct POIListView: View {
         case .parking:
             guard let destination = nav.destination else { items = []; return }
             found = await POISearch.near(destination.coordinate, radius: 1000, category: kind.category)
+        case .rest:
+            // Mola: yakındaki benzinlik (tesis), kafe ve restoranlar.
+            guard let here = nav.location?.coordinate else { items = []; return }
+            found = []
+            for category in [MKPointOfInterestCategory.gasStation, .cafe, .restaurant] {
+                found += await POISearch.near(here, radius: 10_000, category: category)
+            }
         }
         switch kind {
         case .fuel:
             found = found.filter { SettingsStore.matches($0.name ?? "", any: settings.selectedFuelBrands) }
         case .parking:
             found = found.filter { SettingsStore.matches($0.name ?? "", any: settings.selectedParkingOperators) }
-        case .charging:
+        case .charging, .rest:
             break
         }
         // Otoparkta hedefe, diğerlerinde bulunduğun yere yakın olan önce.

@@ -38,6 +38,10 @@ struct ContentView: View {
                 Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
                     .tint(Color("BrandBronze"))
             }
+            ForEach(nav.alternatives.filter { $0 !== nav.route }, id: \.distance) { option in
+                MapPolyline(option.polyline)
+                    .stroke(Color.gray.opacity(0.6), lineWidth: 5)
+            }
             if let route = nav.route {
                 MapPolyline(route.polyline)
                     .stroke(Color("BrandCyan"), lineWidth: 6)
@@ -64,6 +68,9 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom) {
             if let route = nav.route {
                 VStack(spacing: 8) {
+                    if nav.suggestBreak {
+                        breakBanner
+                    }
                     if nav.isNavigating && nav.transportType != .walking
                         && (SettingsStore.shared.navShowSpeed || SettingsStore.shared.navShowRadarButton) {
                         speedRow
@@ -87,7 +94,10 @@ struct ContentView: View {
             }
         }
         .sheet(item: $poiKind) { kind in
-            POIListView(kind: kind) { pick($0) }
+            POIListView(kind: kind) { place in
+                if kind == .fuel || kind == .charging { nav.fuelStops.insert(place.id) }
+                pick(place)
+            }
         }
         .sheet(isPresented: $showDeparturePlanner) {
             if let destination = nav.destination, let route = nav.route {
@@ -96,6 +106,12 @@ struct ContentView: View {
                     nav.end()
                 }
             }
+        }
+        .sheet(isPresented: Binding(
+            get: { nav.askFuelLog && VehicleStore.shared.selected != nil },
+            set: { nav.askFuelLog = $0 }
+        )) {
+            FuelLogView()
         }
         .sheet(isPresented: $showMenu) {
             MenuView()
@@ -382,6 +398,9 @@ struct ContentView: View {
             routeSummary(route)
             if !nav.isNavigating && nav.stops.count == 1 {
                 transportPicker
+                if nav.alternatives.count > 1 {
+                    routeOptions
+                }
             }
             routeActions(route)
         }
@@ -403,6 +422,36 @@ struct ContentView: View {
             Label("Yürüyüş", systemImage: "figure.walk").tag(true)
         }
         .pickerStyle(.segmented)
+    }
+
+    /// Alternatif rotalar: dokununca seçilir.
+    private var routeOptions: some View {
+        let fastest = nav.alternatives.min { $0.expectedTravelTime < $1.expectedTravelTime }
+        let shortest = nav.alternatives.min { $0.distance < $1.distance }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(nav.alternatives.enumerated()), id: \.offset) { _, option in
+                    let selected = option === nav.route
+                    Button {
+                        nav.select(option)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(formattedTime(option.expectedTravelTime)).bold()
+                            Text(option === fastest ? "En hızlı" : option === shortest ? "En kısa · \(formattedDistance(option.distance))" : formattedDistance(option.distance))
+                                .font(.caption)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(minWidth: 96, alignment: .leading)
+                        .background(selected ? Color.accentColor.opacity(0.15) : Color(.secondarySystemBackground),
+                                    in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+        }
     }
 
     /// Altta tek satır: ikincil düğmeler solda, ana düğme (Başlat / Bitir) geniş ve sağda.
@@ -551,6 +600,33 @@ struct ContentView: View {
                 .background(.regularMaterial, in: Capsule())
             }
         }
+        .padding(.horizontal)
+    }
+
+    // MARK: - Mola
+
+    private var breakBanner: some View {
+        HStack {
+            Image(systemName: "cup.and.saucer.fill").foregroundStyle(Color("BrandBronze"))
+            Text("Mola vermek ister misin?")
+            Spacer()
+            Button("Yer bul") {
+                nav.suggestBreak = false
+                poiKind = .rest
+            }
+            .buttonStyle(.borderedProminent)
+            Button {
+                nav.suggestBreak = false
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Kapat")
+        }
+        .font(.subheadline)
+        .controlSize(.large)
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal)
     }
 

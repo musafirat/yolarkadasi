@@ -4,6 +4,7 @@ import SwiftUI
 struct VehicleView: View {
     @Bindable private var store = VehicleStore.shared
     @State private var editing: Vehicle?
+    @State private var showFuelLog = false
 
     var body: some View {
         List {
@@ -42,6 +43,24 @@ struct VehicleView: View {
             } footer: {
                 Text("Dokunarak seç, sağa kaydırarak düzenle.")
             }
+            if let vehicle = store.selected {
+                Section {
+                    Button("Yakıt aldım", systemImage: "fuelpump.fill") { showFuelLog = true }
+                    if let measured = store.measuredConsumption(for: vehicle.id) {
+                        LabeledContent("Ölçülen tüketim", value: "\(measured.formatted(.number.precision(.fractionLength(1)))) \(vehicle.fuel.unit)/100 km")
+                    }
+                    ForEach(store.entries(for: vehicle.id).prefix(10)) { entry in
+                        LabeledContent(entry.date.formatted(date: .abbreviated, time: .omitted)) {
+                            Text("\(entry.amount.formatted()) \(vehicle.fuel.unit) · \(entry.cost.formatted(.number.precision(.fractionLength(0)))) ₺\(entry.fullTank ? " · full" : "")")
+                        }
+                    }
+                } header: {
+                    Text("Dolumlar: \(vehicle.name)")
+                } footer: {
+                    Text("İki \"depo full\" dolum arasında gerçek tüketim hesaplanır ve tahminler buna göre düzelir. Ödediğin tutar da yakıt fiyatını günceller.")
+                }
+                MaintenanceSummary(vehicle: vehicle)
+            }
             Section {
                 ForEach(FuelType.allCases) { fuel in
                     LabeledContent("\(fuel.title) (₺/\(fuel.unit))") {
@@ -62,6 +81,9 @@ struct VehicleView: View {
         .navigationTitle("Aracım ve yakıt")
         .sheet(item: $editing) { vehicle in
             VehicleEditor(vehicle: vehicle) { store.save($0) }
+        }
+        .sheet(isPresented: $showFuelLog) {
+            FuelLogView()
         }
     }
 }
@@ -84,6 +106,18 @@ private struct VehicleEditor: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                 }
+                Section {
+                    numberRow("Kilometre sayacı", value: $vehicle.odometer)
+                    OptionalDateRow(title: "Muayene bitişi", date: $vehicle.inspection)
+                    OptionalDateRow(title: "Trafik sigortası bitişi", date: $vehicle.insurance)
+                    OptionalDateRow(title: "Kasko bitişi", date: $vehicle.kasko)
+                    numberRow("Sonraki yağ değişimi (km)", value: $vehicle.nextOilKm)
+                    numberRow("Sonraki lastik değişimi (km)", value: $vehicle.nextTireKm)
+                } header: {
+                    Text("Bakım hatırlatıcıları")
+                } footer: {
+                    Text("Tarihlerden 7 gün önce ve o gün haber veririm. Yağ ve lastik için 500 km kala uyarırım; sayaç yolculuklarla kendiliğinden artar.")
+                }
             }
             .navigationTitle("Araç")
             .navigationBarTitleDisplayMode(.inline)
@@ -100,6 +134,59 @@ private struct VehicleEditor: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+    }
+
+    private func numberRow(_ title: String, value: Binding<Double?>) -> some View {
+        LabeledContent(title) {
+            TextField("-", value: value, format: .number)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+/// Açılıp kapanabilen tarih satırı (tarih girilmemiş olabilir).
+private struct OptionalDateRow: View {
+    let title: String
+    @Binding var date: Date?
+
+    var body: some View {
+        Toggle(title, isOn: Binding(
+            get: { date != nil },
+            set: { date = $0 ? (date ?? Date()) : nil }
+        ))
+        if let value = date {
+            DatePicker("Tarih", selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
+        }
+    }
+}
+
+/// Seçili aracın yaklaşan bakım işleri.
+private struct MaintenanceSummary: View {
+    let vehicle: Vehicle
+
+    var body: some View {
+        let rows = items
+        if !rows.isEmpty {
+            Section("Bakım") {
+                ForEach(rows, id: \.0) { title, value in
+                    LabeledContent(title, value: value)
+                }
+            }
+        }
+    }
+
+    private var items: [(String, String)] {
+        var result: [(String, String)] = []
+        if let odometer = vehicle.odometer {
+            result.append(("Kilometre", "\(Int(odometer)) km"))
+            if let next = vehicle.nextOilKm { result.append(("Yağ değişimine", "\(Int(max(0, next - odometer))) km")) }
+            if let next = vehicle.nextTireKm { result.append(("Lastik değişimine", "\(Int(max(0, next - odometer))) km")) }
+        }
+        let dates: [(String, Date?)] = [("Muayene", vehicle.inspection), ("Trafik sigortası", vehicle.insurance), ("Kasko", vehicle.kasko)]
+        for (title, date) in dates {
+            if let date { result.append((title, date.formatted(date: .abbreviated, time: .omitted))) }
+        }
+        return result
     }
 }
