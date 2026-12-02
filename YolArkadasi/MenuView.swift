@@ -26,6 +26,9 @@ struct MenuView: View {
                         HistoryView()
                     }
                 }
+                Section("Öneriler") {
+                    SuggestionToggles()
+                }
                 Section("Ayarlar") {
                     NavigationLink("Akaryakıt markalarım") {
                         BrandPickerView(kind: .fuel)
@@ -86,5 +89,18 @@ struct BrandPickerView: View {
             }
         }
         .navigationTitle(kind == .fuel ? "Akaryakıt markalarım" : "Otopark işletmecileri")
+    }
+}
+
+/// Öneri özelliklerinin aç/kapa düğmeleri.
+struct SuggestionToggles: View {
+    @Bindable private var settings = SettingsStore.shared
+
+    var body: some View {
+        Toggle("Sabah kahvaltı önerisi", isOn: $settings.suggestBreakfast)
+        Toggle("Akşam yemeği önerisi", isOn: $settings.suggestDinner)
+        Toggle("Bu saatte sık gittiğim yere rota", isOn: $settings.suggestFrequentRoute)
+        Toggle("Sık kullanılanlara ekleme sorusu", isOn: $settings.suggestFavorites)
+        Toggle("Hafta sonu gezi modu düğmesi", isOn: $settings.showWeekendTourButton)
     }
 }

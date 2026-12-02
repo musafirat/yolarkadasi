@@ -9,6 +9,31 @@ enum OutingSuggester {
         var description: String
     }
 
+    enum Kind: String, CaseIterable, Identifiable {
+        case tour = "Gezi"
+        case breakfast = "Kahvaltı"
+        case dinner = "Akşam yemeği"
+        var id: String { rawValue }
+
+        /// Ayarlarda açık olanlar.
+        @MainActor
+        static var available: [Kind] {
+            let settings = SettingsStore.shared
+            return [.tour]
+                + (settings.suggestBreakfast ? [.breakfast] : [])
+                + (settings.suggestDinner ? [.dinner] : [])
+        }
+
+        /// Sabah kahvaltı, akşam yemek; diğer saatlerde gezi.
+        @MainActor
+        static var forNow: Kind {
+            let hour = Calendar.current.component(.hour, from: Date())
+            if (6..<11).contains(hour), available.contains(.breakfast) { return .breakfast }
+            if (17..<23).contains(hour), available.contains(.dinner) { return .dinner }
+            return .tour
+        }
+    }
+
     enum Range: String, CaseIterable, Identifiable {
         case near = "Yakın"
         case far = "Uzak"
@@ -62,14 +87,24 @@ enum OutingSuggester {
 
     // MARK: - Yer önerileri
 
-    static func suggestions(near location: CLLocation, range: Range, outdoors: Bool) async -> [MKMapItem] {
+    static func suggestions(near location: CLLocation, range: Range, kind: Kind, outdoors: Bool) async -> [MKMapItem] {
         let radius = range.bounds.upperBound
-        let categories: [MKPointOfInterestCategory] = outdoors
-            ? [.beach, .park, .nationalPark, .campground, .marina, .zoo]
-            : [.museum, .aquarium, .movieTheater]
-        let queries = outdoors
-            ? ["sahil", "mesire alanı", "botanik bahçesi", "piknik alanı", "tabiat parkı"]
-            : ["AVM", "alışveriş merkezi"]
+        let categories: [MKPointOfInterestCategory]
+        let queries: [String]
+        switch kind {
+        case .breakfast:
+            categories = [.cafe, .bakery]
+            queries = ["kahvaltı", "serpme kahvaltı"]
+        case .dinner:
+            categories = [.restaurant]
+            queries = ["restoran", "akşam yemeği"]
+        case .tour where outdoors:
+            categories = [.beach, .park, .nationalPark, .campground, .marina, .zoo]
+            queries = ["sahil", "mesire alanı", "botanik bahçesi", "piknik alanı", "tabiat parkı"]
+        case .tour:
+            categories = [.museum, .aquarium, .movieTheater]
+            queries = ["AVM", "alışveriş merkezi"]
+        }
 
         var found: [MKMapItem] = []
 

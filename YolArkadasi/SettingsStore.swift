@@ -20,6 +20,13 @@ final class SettingsStore {
     private(set) var selectedFuelBrands: Set<String>
     private(set) var selectedParkingOperators: Set<String>
 
+    // Öneri özellikleri (ayarlardan açılıp kapanır, varsayılan açık).
+    var suggestBreakfast: Bool { didSet { defaults.set(suggestBreakfast, forKey: "suggestBreakfast") } }
+    var suggestDinner: Bool { didSet { defaults.set(suggestDinner, forKey: "suggestDinner") } }
+    var suggestFrequentRoute: Bool { didSet { defaults.set(suggestFrequentRoute, forKey: "suggestFrequentRoute") } }
+    var suggestFavorites: Bool { didSet { defaults.set(suggestFavorites, forKey: "suggestFavorites") } }
+    var showWeekendTourButton: Bool { didSet { defaults.set(showWeekendTourButton, forKey: "showWeekendTourButton") } }
+
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -27,6 +34,12 @@ final class SettingsStore {
         parkingOperators = defaults.stringArray(forKey: "parkingOperators") ?? Self.defaultParkingOperators
         selectedFuelBrands = Set(defaults.stringArray(forKey: "selectedFuelBrands") ?? [])
         selectedParkingOperators = Set(defaults.stringArray(forKey: "selectedParkingOperators") ?? [])
+        let flag = { (key: String) in UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        suggestBreakfast = flag("suggestBreakfast")
+        suggestDinner = flag("suggestDinner")
+        suggestFrequentRoute = flag("suggestFrequentRoute")
+        suggestFavorites = flag("suggestFavorites")
+        showWeekendTourButton = flag("showWeekendTourButton")
     }
 
     func toggleFuelBrand(_ brand: String) {

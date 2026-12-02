@@ -173,7 +173,7 @@ struct ContentView: View {
 
     /// Uygulama açılınca, bu saatlerde sık gidilen bir yer varsa rotasını hazır gösterir.
     private func suggestFrequentDestination() async {
-        guard nav.route == nil else { return }
+        guard SettingsStore.shared.suggestFrequentRoute, nav.route == nil else { return }
         var location = nav.location
         for _ in 0..<10 where location == nil {
             try? await Task.sleep(for: .milliseconds(500))
@@ -468,7 +468,7 @@ struct ContentView: View {
 
     private var parkingButton: some View {
         HStack {
-            if Calendar.current.isDateInWeekend(Date()) {
+            if SettingsStore.shared.showWeekendTourButton, Calendar.current.isDateInWeekend(Date()) {
                 Button {
                     router.showOuting = true
                 } label: {

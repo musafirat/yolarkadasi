@@ -55,7 +55,8 @@ final class FavoritesStore {
         let key = Self.key(for: place)
         visitCounts[key, default: 0] += 1
         save(visitCounts, "visitCounts")
-        if visitCounts[key, default: 0] >= 2, !declined.contains(key), !isSaved(place) {
+        if SettingsStore.shared.suggestFavorites,
+           visitCounts[key, default: 0] >= 2, !declined.contains(key), !isSaved(place) {
             suggestion = place
         }
     }

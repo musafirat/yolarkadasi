@@ -6,6 +6,7 @@ struct OutingView: View {
     let onPick: (Place) -> Void
 
     @State private var range: OutingSuggester.Range = .near
+    @State private var kind: OutingSuggester.Kind = .forNow
     @State private var weather: OutingSuggester.Weather?
     @State private var items: [MKMapItem]?
     @Environment(\.dismiss) private var dismiss
@@ -16,11 +17,17 @@ struct OutingView: View {
         NavigationStack {
             List {
                 Section {
+                    if OutingSuggester.Kind.available.count > 1 {
+                        Picker("Ne için", selection: $kind) {
+                            ForEach(OutingSuggester.Kind.available) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     Picker("Uzaklık", selection: $range) {
                         ForEach(OutingSuggester.Range.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    if let weather {
+                    if kind == .tour, let weather {
                         Label("\(weather.description), \(Int(weather.temperature.rounded()))°C. "
                               + (weather.isGoodForOutdoors ? "Açık hava yerleri öneriyorum." : "Kapalı alanlar öneriyorum."),
                               systemImage: weather.isGoodForOutdoors ? "sun.max.fill" : "cloud.rain.fill")
@@ -49,7 +56,7 @@ struct OutingView: View {
                         ProgressView("Öneriler hazırlanıyor…")
                     }
                 } footer: {
-                    Text("Sadece seçtiğin uzaklıktaki yerler önerilir: yakın 15 km'ye, uzak 15-100 km arasına kadar.")
+                    Text("Sadece seçtiğin uzaklıktaki yerler önerilir: yakın 15 km'ye, uzak 15-100 km arasına kadar. Kahvaltı ve akşam yemeği önerileri Menü > Öneriler'den kapatılabilir.")
                 }
             }
             .navigationTitle("Gezi modu")
@@ -63,7 +70,7 @@ struct OutingView: View {
                 }
             }
         }
-        .task(id: range) { await load() }
+        .task(id: "\(range.rawValue)-\(kind.rawValue)") { await load() }
     }
 
     private func load() async {
@@ -77,6 +84,6 @@ struct OutingView: View {
         }
         // Hava bilgisi alınamazsa açık hava varsayılır.
         let outdoors = weather?.isGoodForOutdoors ?? true
-        items = await OutingSuggester.suggestions(near: location, range: range, outdoors: outdoors)
+        items = await OutingSuggester.suggestions(near: location, range: range, kind: kind, outdoors: outdoors)
     }
 }
