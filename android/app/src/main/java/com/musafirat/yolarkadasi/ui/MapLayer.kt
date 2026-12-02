@@ -1,0 +1,218 @@
+package com.musafirat.yolarkadasi.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.location.Location
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.musafirat.yolarkadasi.NavRoute
+import com.musafirat.yolarkadasi.Place
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+
+/** Ücretsiz, anahtarsız OpenStreetMap haritası (OpenFreeMap). */
+private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+
+/**
+ * MapLibre haritası. Konum, rota ve hedef Compose durumundan çizilir.
+ * `followRequest` her arttığında kamera tekrar konumu izlemeye başlar.
+ */
+@Composable
+fun MapLayer(
+    location: Location?,
+    route: NavRoute?,
+    alternatives: List<NavRoute>,
+    destination: Place?,
+    isNavigating: Boolean,
+    followRequest: Int,
+    bottomPaddingPx: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val mapView = remember { MapView(context).apply { onCreate(null) } }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+    val density = LocalDensity.current
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            mapView.onDestroy()
+        }
+    }
+
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { m ->
+            m.uiSettings.isCompassEnabled = true
+            m.uiSettings.setAttributionMargins(16, 0, 0, 16)
+            m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
+                addRouteLayers(s)
+                activateLocation(context, m, s)
+                map = m
+                style = s
+            }
+        }
+    }
+
+    LaunchedEffect(map, location) {
+        val m = map ?: return@LaunchedEffect
+        location?.let { m.locationComponent.forceLocationUpdate(it) }
+    }
+
+    LaunchedEffect(style, route, alternatives, destination) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("route")?.setGeoJson(featureOf(route))
+        s.getSourceAs<GeoJsonSource>("alternatives")?.setGeoJson(
+            FeatureCollection.fromFeatures(alternatives.filter { it != route }.map { lineFeature(it) })
+        )
+        s.getSourceAs<GeoJsonSource>("destination")?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(destination?.let {
+                Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
+            }))
+        )
+    }
+
+    // Önizlemede tüm rotayı göster.
+    LaunchedEffect(map, route, isNavigating, bottomPaddingPx) {
+        val m = map ?: return@LaunchedEffect
+        val r = route ?: return@LaunchedEffect
+        if (isNavigating || r.points.size < 2) return@LaunchedEffect
+        m.locationComponent.cameraMode = CameraMode.NONE
+        val bounds = LatLngBounds.Builder().apply {
+            (alternatives + r).flatMap { it.points }.forEach { include(LatLng(it.first, it.second)) }
+        }.build()
+        val pad = (48 * density.density).toInt()
+        val top = (140 * density.density).toInt()
+        m.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, pad, top, pad, bottomPaddingPx + pad), 600)
+    }
+
+    // Yönlendirmede araç arkasından eğik görünüm; aksi halde düz takip.
+    LaunchedEffect(map, isNavigating, followRequest) {
+        val m = map ?: return@LaunchedEffect
+        if (route != null && !isNavigating && followRequest == 0) return@LaunchedEffect
+        follow(m, isNavigating)
+    }
+
+    AndroidView(factory = { mapView }, modifier = modifier)
+}
+
+private fun addRouteLayers(style: Style) {
+    style.addSource(GeoJsonSource("alternatives"))
+    style.addSource(GeoJsonSource("route"))
+    style.addSource(GeoJsonSource("destination"))
+    style.addLayer(
+        LineLayer("alternatives-line", "alternatives").withProperties(
+            lineColor(android.graphics.Color.parseColor("#9AA9B5")),
+            lineWidth(6f),
+            lineCap(Property.LINE_CAP_ROUND),
+            lineJoin(Property.LINE_JOIN_ROUND),
+        )
+    )
+    style.addLayer(
+        LineLayer("route-casing", "route").withProperties(
+            lineColor(Brand.Blue.toArgb()),
+            lineWidth(10f),
+            lineCap(Property.LINE_CAP_ROUND),
+            lineJoin(Property.LINE_JOIN_ROUND),
+        )
+    )
+    style.addLayer(
+        LineLayer("route-line", "route").withProperties(
+            lineColor(Brand.Cyan.toArgb()),
+            lineWidth(6f),
+            lineCap(Property.LINE_CAP_ROUND),
+            lineJoin(Property.LINE_JOIN_ROUND),
+        )
+    )
+    style.addLayer(
+        CircleLayer("destination-dot", "destination").withProperties(
+            circleRadius(9f),
+            circleColor(Brand.Bronze.toArgb()),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
+        )
+    )
+}
+
+@SuppressLint("MissingPermission")
+private fun activateLocation(context: Context, map: MapLibreMap, style: Style) {
+    val component = map.locationComponent
+    // Konum, uygulamanın kendi tek konum kaynağından gelir (çift GPS kullanımı olmasın).
+    component.activateLocationComponent(
+        LocationComponentActivationOptions.builder(context, style)
+            .useDefaultLocationEngine(false)
+            .build()
+    )
+    component.isLocationComponentEnabled = true
+    component.renderMode = RenderMode.COMPASS
+    component.cameraMode = CameraMode.TRACKING
+    component.zoomWhileTracking(15.0)
+}
+
+private fun follow(map: MapLibreMap, navigating: Boolean) {
+    val component = map.locationComponent
+    if (navigating) {
+        component.renderMode = RenderMode.GPS
+        component.cameraMode = CameraMode.TRACKING_GPS
+        component.zoomWhileTracking(17.0)
+        component.tiltWhileTracking(45.0)
+    } else {
+        component.renderMode = RenderMode.COMPASS
+        component.cameraMode = CameraMode.TRACKING
+        component.tiltWhileTracking(0.0)
+        component.zoomWhileTracking(15.0)
+    }
+}
+
+private fun lineFeature(route: NavRoute): Feature =
+    Feature.fromGeometry(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.second, it.first) }))
+
+private fun featureOf(route: NavRoute?): FeatureCollection =
+    FeatureCollection.fromFeatures(listOfNotNull(route?.let { lineFeature(it) }))

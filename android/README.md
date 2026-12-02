@@ -1,0 +1,24 @@
+# Yol Arkadaşı – Android
+
+iOS uygulamasının Android (Kotlin + Jetpack Compose) sürümü. API anahtarı ve ücret gerektirmez.
+
+| iOS | Android |
+| --- | --- |
+| MapKit harita | MapLibre + OpenFreeMap (OpenStreetMap) |
+| Apple Haritalar araması | Photon (OpenStreetMap) |
+| MKDirections rota | Valhalla (FOSSGIS sunucusu), Türkçe talimatlar |
+| AVSpeechSynthesizer | Android TextToSpeech (Türkçe) |
+| CarPlay | Android Auto (sonraki adımlarda) |
+
+## Kurulum
+1. GitHub'da **Releases** sayfasından en son `YolArkadasi-android-v….apk` dosyasını telefona indir.
+2. Dosyaya dokun. İlk seferde "Bilinmeyen uygulamaları yükle" izni istenir; tarayıcına bu izni ver.
+3. Konum ve bildirim izinlerini ver.
+
+Yeni sürümler eskisinin üstüne kurulur (aynı imza anahtarı). Anahtar kişisel kullanım için depoda durur.
+
+Sesli yönlendirme için telefonda Türkçe ses paketi olmalı: Ayarlar > Sistem > Diller > Metin okuma çıkışı.
+
+## Derleme
+`main` dalına Android değişikliği girince GitHub Actions APK'yı derler ve yeni bir Release'e ekler.
+Yerelde: `cd android && ./gradlew assembleRelease` (Android SDK gerekir).
