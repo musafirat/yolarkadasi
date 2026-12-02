@@ -214,7 +214,11 @@ final class VehicleStore {
 
     /// Son iki "depo full" dolum arasında: harcanan yakıt / gidilen km × 100.
     func measuredConsumption(for vehicleID: UUID) -> Double? {
-        let entries = fuelLog.filter { $0.vehicleID == vehicleID && $0.odometer != nil }
+        Self.measuredConsumption(fuelLog.filter { $0.vehicleID == vehicleID })
+    }
+
+    nonisolated static func measuredConsumption(_ log: [FuelEntry]) -> Double? {
+        let entries = log.filter { $0.odometer != nil }
             .sorted { $0.odometer! < $1.odometer! }
         let fullIndices = entries.indices.filter { entries[$0].fullTank }
         guard fullIndices.count >= 2 else { return nil }
@@ -235,9 +239,14 @@ final class VehicleStore {
 
     /// Seçili araçla bu mesafenin tahmini yakıtı ve maliyeti. Araç yoksa nil.
     func estimate(distance meters: Double) -> FuelEstimate? {
-        guard let vehicle = selected, vehicle.consumption > 0 else { return nil }
-        let amount = meters / 100_000 * vehicle.consumption
-        return FuelEstimate(amount: amount, unit: vehicle.fuel.unit, cost: amount * price(for: vehicle.fuel))
+        guard let vehicle = selected else { return nil }
+        return Self.estimate(distance: meters, consumption: vehicle.consumption, fuel: vehicle.fuel, price: price(for: vehicle.fuel))
+    }
+
+    nonisolated static func estimate(distance meters: Double, consumption: Double, fuel: FuelType, price: Double) -> FuelEstimate? {
+        guard consumption > 0 else { return nil }
+        let amount = meters / 100_000 * consumption
+        return FuelEstimate(amount: amount, unit: fuel.unit, cost: amount * price)
     }
 
     private func persist() {

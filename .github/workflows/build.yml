@@ -21,3 +21,13 @@ jobs:
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Testleri çalıştır
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+( Pro)? \(' | head -1 | sed 's/ ($//')
+          echo "Simülatör: $DEVICE"
+          xcodebuild -project YolArkadasi.xcodeproj \
+            -scheme YolArkadasi \
+            -destination "platform=iOS Simulator,name=$DEVICE" \
+            CODE_SIGNING_ALLOWED=NO \
+            test

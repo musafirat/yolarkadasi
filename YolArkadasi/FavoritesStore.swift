@@ -45,6 +45,11 @@ final class FavoritesStore {
         save(favorites, "favorites")
     }
 
+    func removeFavorite(_ place: Place) {
+        favorites.removeAll { $0.id == place.id }
+        save(favorites, "favorites")
+    }
+
     func removeFavorites(at offsets: IndexSet) {
         favorites.remove(atOffsets: offsets)
         save(favorites, "favorites")

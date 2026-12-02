@@ -1,0 +1,114 @@
+import CoreLocation
+import Foundation
+import Testing
+@testable import YolArkadasi
+
+@MainActor
+struct FuelTests {
+    @Test func estimateFor100Km() throws {
+        let estimate = try #require(VehicleStore.estimate(distance: 100_000, consumption: 6, fuel: .gasoline, price: 45))
+        #expect(abs(estimate.amount - 6) < 0.001)
+        #expect(abs(estimate.cost - 270) < 0.001)
+        #expect(estimate.unit == "L")
+    }
+
+    @Test func noEstimateWithoutConsumption() {
+        #expect(VehicleStore.estimate(distance: 10_000, consumption: 0, fuel: .diesel, price: 46) == nil)
+    }
+
+    @Test func measuredConsumptionBetweenFullTanks() throws {
+        let car = UUID()
+        let log = [
+            FuelEntry(vehicleID: car, amount: 40, cost: 1800, odometer: 10_000, fullTank: true),
+            FuelEntry(vehicleID: car, amount: 10, cost: 450, odometer: 10_300, fullTank: false),
+            FuelEntry(vehicleID: car, amount: 20, cost: 900, odometer: 10_600, fullTank: true)
+        ]
+        // 10 + 20 litre / 600 km = 5 L/100 km
+        let measured = try #require(VehicleStore.measuredConsumption(log))
+        #expect(abs(measured - 5) < 0.001)
+    }
+
+    @Test func needsTwoFullTanks() {
+        let car = UUID()
+        let log = [
+            FuelEntry(vehicleID: car, amount: 40, cost: 1800, odometer: 10_000, fullTank: true),
+            FuelEntry(vehicleID: car, amount: 10, cost: 450, odometer: 10_300, fullTank: false)
+        ]
+        #expect(VehicleStore.measuredConsumption(log) == nil)
+    }
+}
+
+@MainActor
+struct SpeedLimitTests {
+    @Test(arguments: [
+        ("TR:urban", 50), ("TR:rural", 90), ("TR:trunk", 110), ("TR:motorway", 120), ("70", 70), ("50 mph", 50)
+    ])
+    func parsesLimit(value: String, expected: Int) {
+        #expect(SpeedMonitor.parseLimit(value) == expected)
+    }
+
+    @Test func unknownLimit() {
+        #expect(SpeedMonitor.parseLimit(nil) == nil)
+        #expect(SpeedMonitor.parseLimit("none") == nil)
+    }
+}
+
+@MainActor
+struct BrandMatchTests {
+    @Test func matchesSelectedBrand() {
+        #expect(SettingsStore.matches("Shell Kadıköy", any: ["Shell"]))
+        #expect(SettingsStore.matches("OPET Göztepe", any: ["Opet"]))
+        #expect(SettingsStore.matches("BP Bostancı", any: ["BP"]))
+        #expect(SettingsStore.matches("ISPARK Otopark", any: ["İSPARK"]))
+    }
+
+    @Test func shortNamesNeedWholeWord() {
+        #expect(!SettingsStore.matches("BPX Market", any: ["BP"]))
+    }
+
+    @Test func otherBrandsFiltered() {
+        #expect(!SettingsStore.matches("Petrol Ofisi Moda", any: ["Opet", "Shell"]))
+    }
+
+    @Test func emptySelectionShowsAll() {
+        #expect(SettingsStore.matches("Herhangi bir istasyon", any: []))
+    }
+}
+
+@MainActor
+struct SpokenDistanceTests {
+    @Test func kilometres() {
+        #expect(NavigationManager.spoken(1500) == "1,5 kilometre")
+        #expect(NavigationManager.spoken(2000) == "2 kilometre")
+    }
+
+    @Test func metresRoundedToTen() {
+        #expect(NavigationManager.spoken(123) == "120 metre")
+        #expect(NavigationManager.spoken(3) == "10 metre")
+    }
+}
+
+struct NightModeTests {
+    private let istanbul = CLLocationCoordinate2D(latitude: 41.01, longitude: 28.98)
+
+    private func utc(_ text: String) -> Date {
+        ISO8601DateFormatter().date(from: text)!
+    }
+
+    @Test func summerNoonIsLight() {
+        #expect(!NightMode.isDark(at: istanbul, date: utc("2026-06-21T09:00:00Z")))
+    }
+
+    @Test func summerNightIsDark() {
+        #expect(NightMode.isDark(at: istanbul, date: utc("2026-06-21T20:30:00Z")))
+    }
+
+    @Test func winterEveningIsDark() {
+        // 18:30 yerel saat; Aralık'ta İstanbul'da güneş ~16:40'ta batar.
+        #expect(NightMode.isDark(at: istanbul, date: utc("2026-12-21T15:30:00Z")))
+    }
+
+    @Test func winterMorningIsLight() {
+        #expect(!NightMode.isDark(at: istanbul, date: utc("2026-12-21T07:00:00Z")))
+    }
+}

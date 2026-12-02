@@ -41,6 +41,16 @@ final class SettingsStore {
     /// Gün batımından sonra koyu tema; kapalıysa telefonun ayarı geçerli.
     var autoNightMode: Bool { didSet { defaults.set(autoNightMode, forKey: "autoNightMode") } }
 
+    /// İlk açılış izin rehberi tamamlandı mı.
+    var onboardingDone: Bool { didSet { defaults.set(onboardingDone, forKey: "onboardingDone") } }
+    /// Otomatik park algılama (arka planda konum + hareket).
+    var autoParking: Bool {
+        didSet {
+            defaults.set(autoParking, forKey: "autoParking")
+            autoParking ? ParkingDetector.shared.enable() : ParkingDetector.shared.disable()
+        }
+    }
+
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -62,6 +72,8 @@ final class SettingsStore {
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")
         autoNightMode = flag("autoNightMode")
+        onboardingDone = UserDefaults.standard.bool(forKey: "onboardingDone")
+        autoParking = flag("autoParking")
     }
 
     func toggleFuelBrand(_ brand: String) {

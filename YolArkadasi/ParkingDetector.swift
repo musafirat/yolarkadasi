@@ -34,10 +34,12 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
         locationManager.pausesLocationUpdatesAutomatically = false
     }
 
+    /// Park algılama açık mı (ilk açılış rehberinden ya da ayarlardan).
+    private var isEnabled = false
+
+    /// Uygulama açılışında: bildirim düğmelerini tanımla; rehber bittiyse ve ayar açıksa algılamayı başlat.
     func start() {
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        center.setNotificationCategories([
+        UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(
                 identifier: Self.parkedCategory,
                 actions: [
@@ -47,7 +49,15 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
                 intentIdentifiers: []
             )
         ])
+        let settings = SettingsStore.shared
+        if settings.onboardingDone && settings.autoParking { enable() }
+    }
 
+    /// İzinleri ister ("Her zaman" konum, hareket, bildirim) ve algılamayı başlatır.
+    func enable() {
+        guard !isEnabled else { return }
+        isEnabled = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         locationManager.requestAlwaysAuthorization()
         locationManager.startMonitoringSignificantLocationChanges()
 
@@ -56,6 +66,17 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
             guard let activity else { return }
             MainActor.assumeIsolated { self?.handle(activity) }
         }
+    }
+
+    /// Ayarlardan kapatılınca: arka plan izlemesini durdur (pil).
+    func disable() {
+        guard isEnabled else { return }
+        isEnabled = false
+        isDriving = false
+        locationManager.stopMonitoringSignificantLocationChanges()
+        locationManager.stopUpdatingLocation()
+        locationManager.allowsBackgroundLocationUpdates = false
+        motionManager.stopActivityUpdates()
     }
 
     // MARK: - Park algılama
@@ -131,7 +152,7 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         MainActor.assumeIsolated {
             // "Uygulamayı kullanırken" izni verildiyse bir kez "Her Zaman" için sor.
-            if manager.authorizationStatus == .authorizedWhenInUse {
+            if isEnabled && manager.authorizationStatus == .authorizedWhenInUse {
                 manager.requestAlwaysAuthorization()
             }
         }

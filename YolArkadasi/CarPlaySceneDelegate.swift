@@ -13,6 +13,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var sessionRoute: NavRoute?
     private var sessionStepIndex = -1
     private var previewedRoute: NavRoute?
+    /// Önizlemesi gösterilen rota seçenekleri (aynı sette seçim değişince yeniden çizilmesin diye).
+    private var previewedOptions: [NavRoute] = []
+    private var sessionTrip: CPTrip?
+    private var breakAlertShown = false
 
     private var nav: NavigationManager { .shared }
 
@@ -27,7 +31,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
         mapTemplate.mapDelegate = self
         mapTemplate.leadingNavigationBarButtons = [
-            CPBarButton(title: "Ara") { [weak self] _ in self?.showSearch() }
+            CPBarButton(title: "Ara") { [weak self] _ in self?.showSearch() },
+            CPBarButton(title: "Favoriler") { [weak self] _ in self?.showFavorites() }
         ]
         interfaceController.setRootTemplate(mapTemplate, animated: true, completion: nil)
 
@@ -43,7 +48,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         ParkingDetector.shared.carDidStop()
         session = nil
         sessionRoute = nil
+        sessionTrip = nil
         previewedRoute = nil
+        previewedOptions = []
         self.interfaceController = nil
         carWindow = nil
     }
@@ -58,15 +65,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 // Yeni rota ya da yeniden hesaplama: eski oturumu kapatıp yenisini aç.
                 session?.finishTrip()
                 mapTemplate.hideTripPreviews()
-                session = mapTemplate.startNavigationSession(for: makeTrip(route))
+                let trip = makeTrip([route])
+                session = mapTemplate.startNavigationSession(for: trip)
+                sessionTrip = trip
                 sessionRoute = route
+                previewedOptions = []
                 sessionStepIndex = -1
                 previewedRoute = nil
                 mapTemplate.trailingNavigationBarButtons = [
                     CPBarButton(title: "Bitir") { [weak self] _ in self?.nav.end() }
                 ]
             }
+            showBreakAlertIfNeeded()
             guard let session, let step = nav.upcomingStep else { return }
+            let timeRemaining = max(0, (nav.eta ?? Date()).timeIntervalSinceNow)
             if sessionStepIndex != nav.upcomingIndex {
                 let maneuver = CPManeuver()
                 maneuver.instructionVariants = [step.instructions]
@@ -80,6 +92,15 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     for: maneuver
                 )
             }
+            if let sessionTrip {
+                // Varış saati ve kalan mesafe araç ekranında da görünsün.
+                mapTemplate.update(
+                    CPTravelEstimates(distanceRemaining: Measurement(value: nav.remainingDistance, unit: UnitLength.meters),
+                                      timeRemaining: timeRemaining),
+                    for: sessionTrip,
+                    with: .default
+                )
+            }
             return
         }
 
@@ -87,38 +108,104 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             session.finishTrip()
             self.session = nil
             sessionRoute = nil
+            sessionTrip = nil
             mapTemplate.trailingNavigationBarButtons = []
         }
 
         if let route = nav.route {
-            guard previewedRoute !== route else { return }
-            let trip = makeTrip(route)
-            mapTemplate.showTripPreviews([trip], textConfiguration: nil)
-            mapTemplate.updateEstimates(
-                CPTravelEstimates(distanceRemaining: Measurement(value: route.distance, unit: UnitLength.meters),
-                                  timeRemaining: route.expectedTravelTime),
-                for: trip
-            )
+            let options = nav.alternatives.isEmpty ? [route] : nav.alternatives
+            // Aynı seçenekler arasında seçim değiştiyse (telefonda ya da araçta) yeniden çizme.
+            if previewedOptions.count == options.count, zip(previewedOptions, options).allSatisfy({ $0 === $1 }) { return }
+            let trip = makeTrip(options)
+            mapTemplate.showTripPreviews([trip], textConfiguration: CPTripPreviewTextConfiguration(
+                startButtonTitle: "Başlat", additionalRoutesButtonTitle: "Diğer rotalar", overviewButtonTitle: "Genel bakış"))
             previewedRoute = route
+            previewedOptions = options
         } else if previewedRoute != nil {
             mapTemplate.hideTripPreviews()
             previewedRoute = nil
+            previewedOptions = []
         }
     }
 
-    private func makeTrip(_ route: NavRoute) -> CPTrip {
-        let choice = CPRouteChoice(summaryVariants: [route.name],
-                                   additionalInformationVariants: [],
-                                   selectionSummaryVariants: [])
+    /// Her rota seçeneği bir `CPRouteChoice`; `userInfo` seçeneğin sırası.
+    private func makeTrip(_ options: [NavRoute]) -> CPTrip {
+        let choices = options.enumerated().map { index, option in
+            let summary = "\(formattedTime(option.expectedTravelTime)) · \(formattedDistance(option.distance))"
+            let choice = CPRouteChoice(summaryVariants: [summary],
+                                       additionalInformationVariants: [option.name],
+                                       selectionSummaryVariants: [summary])
+            choice.userInfo = index
+            return choice
+        }
         return CPTrip(origin: .forCurrentLocation(),
                       destination: nav.destination?.mapItem ?? .forCurrentLocation(),
-                      routeChoices: [choice])
+                      routeChoices: choices)
+    }
+
+    private func option(for routeChoice: CPRouteChoice) -> NavRoute? {
+        guard let index = routeChoice.userInfo as? Int, index < previewedOptions.count else { return nil }
+        return previewedOptions[index]
+    }
+
+    private func showBreakAlertIfNeeded() {
+        guard nav.suggestBreak else {
+            breakAlertShown = false
+            return
+        }
+        guard !breakAlertShown else { return }
+        breakAlertShown = true
+        let alert = CPNavigationAlert(
+            titleVariants: ["Mola vermek ister misin?"],
+            subtitleVariants: ["İki saattir yoldasın."],
+            image: nil,
+            primaryAction: CPAlertAction(title: "Tamam", style: .default) { [weak self] _ in
+                self?.nav.suggestBreak = false
+            },
+            secondaryAction: nil,
+            duration: 20
+        )
+        mapTemplate.present(navigationAlert: alert, animated: true)
     }
 
     // MARK: - CPMapTemplateDelegate
 
+    func mapTemplate(_ mapTemplate: CPMapTemplate, selectedPreviewFor trip: CPTrip, using routeChoice: CPRouteChoice) {
+        if let option = option(for: routeChoice) { nav.select(option) }
+    }
+
     func mapTemplate(_ mapTemplate: CPMapTemplate, startedTrip trip: CPTrip, using routeChoice: CPRouteChoice) {
+        if let option = option(for: routeChoice) { nav.select(option) }
         nav.start()
+    }
+
+    // MARK: - Favoriler
+
+    private func showFavorites() {
+        let store = FavoritesStore.shared
+        var places: [(Place, String)] = []
+        if let home = store.home { places.append((home, "Ev")) }
+        if let work = store.work { places.append((work, "İş")) }
+        places += store.favorites.map { ($0, "Sık kullanılan") }
+        places += store.recents.prefix(6).map { ($0, "Son gidilen") }
+
+        let items = places.map { place, kind in
+            let item = CPListItem(text: place.name, detailText: kind)
+            item.handler = { [weak self] _, completion in
+                Task { @MainActor in
+                    try? await self?.nav.preview(to: place, by: .automobile)
+                    self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+                    completion()
+                }
+            }
+            return item
+        }
+        let template = CPListTemplate(title: "Favoriler", sections: [CPListSection(items: items)])
+        if items.isEmpty {
+            template.emptyViewTitleVariants = ["Kayıtlı yer yok"]
+            template.emptyViewSubtitleVariants = ["Telefonda ev, iş ya da sık kullanılan yer ekle."]
+        }
+        interfaceController?.pushTemplate(template, animated: true, completion: nil)
     }
 
     // MARK: - Arama

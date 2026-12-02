@@ -66,6 +66,11 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.delegate = self
         useIdleAccuracy()
         locationManager.activityType = .automotiveNavigation
+        // İlk açılışta izin, rehberde nedeni anlatıldıktan sonra istenir.
+        if SettingsStore.shared.onboardingDone { requestLocationPermission() }
+    }
+
+    func requestLocationPermission() {
         locationManager.requestWhenInUseAuthorization()
     }
 
