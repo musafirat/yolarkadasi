@@ -2,23 +2,22 @@ import SwiftUI
 import MapKit
 
 struct ContentView: View {
-    @State private var locationManager = CLLocationManager()
+    private let nav = NavigationManager.shared
+
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
 
     @State private var query = ""
     @State private var results: [MKMapItem] = []
-    @State private var destination: MKMapItem?
-    @State private var route: MKRoute?
     @State private var errorMessage: String?
 
     var body: some View {
         Map(position: $position) {
             UserAnnotation()
-            if let destination {
+            if let destination = nav.destination {
                 Marker(destination.name ?? "Hedef", coordinate: destination.placemark.coordinate)
             }
-            if let route {
+            if let route = nav.route {
                 MapPolyline(route.polyline)
                     .stroke(.blue, lineWidth: 6)
             }
@@ -31,12 +30,27 @@ struct ContentView: View {
         .onMapCameraChange { context in
             visibleRegion = context.region
         }
-        .safeAreaInset(edge: .top) { searchPanel }
-        .safeAreaInset(edge: .bottom) {
-            if let route { routePanel(route) }
+        .safeAreaInset(edge: .top) {
+            if let step = nav.upcomingStep {
+                maneuverBanner(step)
+            } else {
+                searchPanel
+            }
         }
-        .onAppear {
-            locationManager.requestWhenInUseAuthorization()
+        .safeAreaInset(edge: .bottom) {
+            if let route = nav.route { routePanel(route) }
+        }
+        .onChange(of: nav.route) { _, route in
+            // Rota değiştiğinde (yeni hedef ya da yeniden hesaplama) kamerayı ayarla.
+            guard let route else {
+                position = .userLocation(fallback: .automatic)
+                return
+            }
+            withAnimation {
+                position = nav.isNavigating
+                    ? .userLocation(followsHeading: true, fallback: .automatic)
+                    : .rect(route.polyline.boundingMapRect)
+            }
         }
         .alert(errorMessage ?? "", isPresented: Binding(
             get: { errorMessage != nil },
@@ -104,21 +118,8 @@ struct ContentView: View {
 
     private func calculateRoute(to item: MKMapItem) async {
         results = []
-        destination = item
-        route = nil
-
-        let request = MKDirections.Request()
-        request.source = .forCurrentLocation()
-        request.destination = item
-        request.transportType = .automobile
-
         do {
-            let response = try await MKDirections(request: request).calculate()
-            guard let first = response.routes.first else { return }
-            route = first
-            withAnimation {
-                position = .rect(first.polyline.boundingMapRect)
-            }
+            try await nav.route(to: item)
         } catch {
             errorMessage = "Rota hesaplanamadı. Konum izni açık mı?"
         }
@@ -127,21 +128,44 @@ struct ContentView: View {
     private func routePanel(_ route: MKRoute) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(destination?.name ?? "Hedef")
+                Text(nav.destination?.name ?? "Hedef")
                     .font(.headline)
                 Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime))")
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Kapat", role: .cancel) {
-                self.route = nil
-                destination = nil
-                position = .userLocation(fallback: .automatic)
+            if nav.isNavigating {
+                Button("Bitir", role: .destructive) { nav.end() }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Kapat", role: .cancel) { nav.end() }
+                    .buttonStyle(.bordered)
+                Button("Başlat") {
+                    nav.start()
+                    withAnimation {
+                        position = .userLocation(followsHeading: true, fallback: .automatic)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.bordered)
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    // MARK: - Yönlendirme
+
+    private func maneuverBanner(_ step: MKRoute.Step) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(formattedDistance(nav.distanceToManeuver))
+                .font(.title.bold())
+            Text(step.instructions)
+                .font(.title3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .foregroundStyle(.white)
+        .background(.blue)
     }
 
     private func formattedDistance(_ meters: CLLocationDistance) -> String {
