@@ -20,5 +20,19 @@ data class NavRoute(
         val distance: Double,
         val latitude: Double,
         val longitude: Double,
-    )
+        /** Valhalla manevra türü (sağa, sola, varış…); ok simgesi için. */
+        val type: Int = 0,
+    ) {
+        val turn: Turn
+            get() = when (type) {
+                9, 10, 11, 18, 20, 23 -> Turn.Right
+                14, 15, 16, 19, 21, 24 -> Turn.Left
+                12, 13 -> Turn.UTurn
+                4, 5, 6 -> Turn.Arrive
+                26, 27 -> Turn.Roundabout
+                else -> Turn.Straight
+            }
+    }
+
+    enum class Turn { Straight, Left, Right, UTurn, Roundabout, Arrive }
 }

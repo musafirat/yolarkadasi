@@ -178,7 +178,7 @@ private fun loadStyle(context: Context, map: MapLibreMap, url: String, navigatin
     }
 }
 
-private fun addRouteLayers(style: Style) {
+internal fun addRouteLayers(style: Style) {
     style.addSource(GeoJsonSource("alternatives"))
     style.addSource(GeoJsonSource("route"))
     style.addSource(GeoJsonSource("destination"))
@@ -226,7 +226,7 @@ private fun addRouteLayers(style: Style) {
 }
 
 @SuppressLint("MissingPermission")
-private fun activateLocation(context: Context, map: MapLibreMap, style: Style) {
+internal fun activateLocation(context: Context, map: MapLibreMap, style: Style) {
     val component = map.locationComponent
     // Konum, uygulamanın kendi tek konum kaynağından gelir (çift GPS kullanımı olmasın).
     component.activateLocationComponent(
@@ -240,7 +240,7 @@ private fun activateLocation(context: Context, map: MapLibreMap, style: Style) {
     component.zoomWhileTracking(15.0)
 }
 
-private fun follow(map: MapLibreMap, navigating: Boolean) {
+internal fun follow(map: MapLibreMap, navigating: Boolean) {
     val component = map.locationComponent
     if (navigating) {
         component.renderMode = RenderMode.GPS
@@ -255,8 +255,8 @@ private fun follow(map: MapLibreMap, navigating: Boolean) {
     }
 }
 
-private fun lineFeature(route: NavRoute): Feature =
+internal fun lineFeature(route: NavRoute): Feature =
     Feature.fromGeometry(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.second, it.first) }))
 
-private fun featureOf(route: NavRoute?): FeatureCollection =
+internal fun featureOf(route: NavRoute?): FeatureCollection =
     FeatureCollection.fromFeatures(listOfNotNull(route?.let { lineFeature(it) }))

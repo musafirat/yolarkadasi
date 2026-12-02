@@ -64,6 +64,7 @@ object Router {
                     distance = maneuver.optDouble("length", 0.0) * 1000,
                     latitude = start.first,
                     longitude = start.second,
+                    type = type,
                 )
             }
             points += shape

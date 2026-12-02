@@ -62,4 +62,6 @@ dependencies {
     // Yalnızca park algılama için: hareket algılama ve 200 m bölgesi (pil dostu).
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // Android Auto
+    implementation("androidx.car.app:app:1.4.0")
 }

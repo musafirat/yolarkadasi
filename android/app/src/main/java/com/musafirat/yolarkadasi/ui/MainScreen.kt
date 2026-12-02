@@ -73,6 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
+import com.musafirat.yolarkadasi.NavRoute
+import com.musafirat.yolarkadasi.R
+import androidx.compose.ui.res.painterResource
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.nav.DepartureScheduler
@@ -730,9 +733,14 @@ private fun ManeuverBanner(modifier: Modifier = Modifier) {
         contentColor = Color.White,
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Text(Geo.short(nav.distanceToManeuver), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Brand.Cyan)
-            Text(step.instruction, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 3)
+        Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(turnIcon(step.turn)), null, tint = Brand.Cyan, modifier = Modifier.size(52.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(Geo.short(nav.distanceToManeuver), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Brand.Cyan)
+                Text(step.instruction, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 3)
+            }
         }
     }
 }
@@ -784,6 +792,16 @@ fun BottomCard(content: @Composable ColumnScope.() -> Unit) {
     ) {
         Column(Modifier.navigationBarsPadding().padding(16.dp)) { content() }
     }
+}
+
+/** Manevra ok simgesi (telefon ve araç ekranı). */
+fun turnIcon(turn: NavRoute.Turn): Int = when (turn) {
+    NavRoute.Turn.Left -> R.drawable.ic_turn_left
+    NavRoute.Turn.Right -> R.drawable.ic_turn_right
+    NavRoute.Turn.UTurn -> R.drawable.ic_turn_uturn
+    NavRoute.Turn.Roundabout -> R.drawable.ic_turn_roundabout
+    NavRoute.Turn.Arrive -> R.drawable.ic_turn_arrive
+    NavRoute.Turn.Straight -> R.drawable.ic_turn_straight
 }
 
 private fun clock(epochMs: Long?): String =
