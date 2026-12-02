@@ -8,6 +8,8 @@ struct Trip: Codable, Identifiable {
     var distance: CLLocationDistance
     var duration: TimeInterval
     var maxSpeedKmh: Int
+    /// Seçili araca göre tahmini yakıt maliyeti (TL). Yürüyüşte ve araç yokken nil.
+    var fuelCost: Double?
 
     var averageSpeedKmh: Int {
         duration > 0 ? Int((distance / duration * 3.6).rounded()) : 0
@@ -24,6 +26,7 @@ final class TripRecorder {
 
     @ObservationIgnored private var current: Trip?
     @ObservationIgnored private var lastLocation: CLLocation?
+    @ObservationIgnored private var isWalking = false
     private let key = "trips"
 
     private init() {
@@ -34,8 +37,10 @@ final class TripRecorder {
 
     var totalDistance: CLLocationDistance { trips.reduce(0) { $0 + $1.distance } }
     var totalDuration: TimeInterval { trips.reduce(0) { $0 + $1.duration } }
+    var totalFuelCost: Double { trips.reduce(0) { $0 + ($1.fuelCost ?? 0) } }
 
-    func begin(destination: String) {
+    func begin(destination: String, walking: Bool) {
+        isWalking = walking
         current = Trip(date: Date(), destination: destination, distance: 0, duration: 0, maxSpeedKmh: 0)
         lastLocation = nil
     }
@@ -60,6 +65,9 @@ final class TripRecorder {
         trip.duration = Date().timeIntervalSince(trip.date)
         // Çok kısa denemeler geçmişi kirletmesin.
         guard trip.distance > 200 else { return }
+        if !isWalking {
+            trip.fuelCost = VehicleStore.shared.estimate(distance: trip.distance)?.cost
+        }
         trips.insert(trip, at: 0)
         save()
     }

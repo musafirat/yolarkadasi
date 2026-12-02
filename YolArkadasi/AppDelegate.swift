@@ -13,6 +13,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // Uygulama açıkken çıkış saati gelirse doğrudan yönlendirmeye geç.
+        if notification.request.content.categoryIdentifier == DepartureScheduler.category {
+            Task { @MainActor in await DepartureScheduler.shared.fire() }
+        }
         completionHandler([.banner, .sound])
     }
 
@@ -28,6 +32,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 } else if action == ParkingDetector.photoAction || action == UNNotificationDefaultActionIdentifier {
                     ParkingStore.shared.showCamera = true
                 }
+            } else if category == DepartureScheduler.category {
+                await DepartureScheduler.shared.fire()
             }
             completionHandler()
         }

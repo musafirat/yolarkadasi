@@ -29,7 +29,17 @@ struct MenuView: View {
                 Section("Öneriler") {
                     SuggestionToggles()
                 }
+                Section {
+                    NavigationScreenToggles()
+                } header: {
+                    Text("Yönlendirme ekranı")
+                } footer: {
+                    Text("Varış saati ve kalan mesafe her zaman görünür.")
+                }
                 Section("Ayarlar") {
+                    NavigationLink("Aracım ve yakıt") {
+                        VehicleView()
+                    }
                     NavigationLink("Akaryakıt markalarım") {
                         BrandPickerView(kind: .fuel)
                     }
@@ -89,6 +99,17 @@ struct BrandPickerView: View {
             }
         }
         .navigationTitle(kind == .fuel ? "Akaryakıt markalarım" : "Otopark işletmecileri")
+    }
+}
+
+/// Yönlendirme sırasında ekranda neyin görüneceği.
+struct NavigationScreenToggles: View {
+    @Bindable private var settings = SettingsStore.shared
+
+    var body: some View {
+        Toggle("Tahmini yakıt ve maliyet", isOn: $settings.navShowFuel)
+        Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
+        Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
     }
 }
 
