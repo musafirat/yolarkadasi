@@ -2,6 +2,7 @@ package com.musafirat.yolarkadasi
 
 import android.app.Application
 import com.musafirat.yolarkadasi.map.OfflineMaps
+import com.musafirat.yolarkadasi.nav.DepartureScheduler
 import com.musafirat.yolarkadasi.nav.NavigationManager
 import com.musafirat.yolarkadasi.nav.SpeedMonitor
 import com.musafirat.yolarkadasi.parking.ParkingDetector
@@ -26,6 +27,7 @@ class YolApp : Application() {
         SavedRoutes.init(this)
         Predictor.init(this)
         Vehicles.init(this)
+        DepartureScheduler.init(this)
         NavigationManager.init(this)
         OfflineMaps.init(this)
     }

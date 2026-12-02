@@ -75,6 +75,10 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.nav.DepartureScheduler
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Schedule
+import java.util.Calendar
 import com.musafirat.yolarkadasi.store.Vehicles
 import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
@@ -101,7 +105,7 @@ import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
 
-private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles }
+private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles, Outing }
 
 @Composable
 fun MainScreen() {
@@ -118,6 +122,8 @@ fun MainScreen() {
     var saving by remember { mutableStateOf<Place?>(null) }
     var showCar by remember { mutableStateOf(false) }
     var poiKind by remember { mutableStateOf<PoiKind?>(null) }
+    var planning by remember { mutableStateOf(false) }
+    var cancelPlan by remember { mutableStateOf(false) }
     BackHandler(enabled = poiKind != null) { poiKind = null }
     val context = LocalContext.current
     val enableParking = rememberParkingEnabler()
@@ -131,7 +137,7 @@ fun MainScreen() {
     }
     BackHandler(enabled = screen != Screen.Map) {
         screen = when (screen) {
-            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes, Screen.Vehicles -> Screen.Menu
+            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes, Screen.Vehicles, Screen.Outing -> Screen.Menu
             Screen.PickRegion -> Screen.Offline
             else -> Screen.Map
         }
@@ -171,6 +177,20 @@ fun MainScreen() {
             nav.start()
         } catch (_: Exception) {
             error = "Rota bulunamadı. İnternet bağlantını kontrol et."
+        }
+    }
+
+    // Planlı çıkış saati geldi (bildirime dokunuldu ya da uygulama açıkken saat geldi).
+    LaunchedEffect(DepartureScheduler.due, nav.location != null) {
+        val plan = DepartureScheduler.plan
+        val due = DepartureScheduler.due || (plan != null && plan.time <= System.currentTimeMillis())
+        if (!due || nav.location == null || nav.isNavigating) return@LaunchedEffect
+        val p = DepartureScheduler.take() ?: return@LaunchedEffect
+        try {
+            nav.preview(p.place, p.walking)
+            nav.start()
+        } catch (_: Exception) {
+            nav.say("Rota hesaplanamadı.")
         }
     }
 
@@ -217,7 +237,8 @@ fun MainScreen() {
             ManeuverBanner(Modifier.align(Alignment.TopCenter))
         } else if (nav.route == null) {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
-                Modifier.align(Alignment.TopCenter))
+                Modifier.align(Alignment.TopCenter),
+                onOuting = { screen = Screen.Outing }, onPlan = { cancelPlan = true })
         }
 
         Column(
@@ -279,6 +300,7 @@ fun MainScreen() {
                         }
                     },
                     onShare = { shareEta(context) },
+                    onPlan = { planning = true },
                     onMode = { walking -> nav.destination?.let { preview(it, walking) } },
                     onStart = { nav.start(); followRequest = 0 },
                     onClose = { nav.end(); selected = null; followRequest++ },
@@ -314,6 +336,7 @@ fun MainScreen() {
                 onSettings = { screen = Screen.Settings },
                 onHistory = { screen = Screen.History },
                 onVehicles = { screen = Screen.Vehicles },
+                onOuting = { screen = Screen.Outing },
                 onSavedRoutes = { screen = Screen.SavedRoutes },
                 onParkHere = {
                     nav.location?.let { ParkingDetector.park(context, it.latitude, it.longitude); showCar = true }
@@ -324,6 +347,10 @@ fun MainScreen() {
             Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu })
             Screen.History -> HistoryScreen(onBack = { screen = Screen.Menu })
             Screen.Vehicles -> VehiclesScreen(onBack = { screen = Screen.Menu })
+            Screen.Outing -> OutingScreen(onBack = { screen = Screen.Menu }, onPick = {
+                screen = Screen.Map
+                preview(it, walking = false)
+            })
             Screen.SavedRoutes -> SavedRoutesScreen(onBack = { screen = Screen.Menu }, onStart = { screen = Screen.Map })
             Screen.Offline -> OfflineScreen(onBack = { screen = Screen.Menu }, onAdd = { screen = Screen.PickRegion })
             else -> Unit
@@ -350,6 +377,28 @@ fun MainScreen() {
     }
 
     saving?.let { place -> SavePlaceDialog(place, onDismiss = { saving = null }) }
+
+    if (planning) {
+        val place = nav.destination
+        val route = nav.route
+        if (place != null && route != null) {
+            DeparturePlanDialog(place, route.duration, nav.isWalking, onDismiss = {
+                planning = false
+                if (DepartureScheduler.plan != null) { nav.end(); selected = null }
+            })
+        } else planning = false
+    }
+
+    if (cancelPlan) {
+        val plan = DepartureScheduler.plan
+        AlertDialog(
+            onDismissRequest = { cancelPlan = false },
+            title = { Text("Planlı çıkış") },
+            text = { Text(plan?.let { "${it.place.name}: ${clock(it.time)}" } ?: "") },
+            confirmButton = { TextButton(onClick = { cancelPlan = false }) { Text("Tamam") } },
+            dismissButton = { TextButton(onClick = { DepartureScheduler.cancel(context); cancelPlan = false }) { Text("Planı iptal et") } },
+        )
+    }
 
     if (nav.suggestBreak) {
         AlertDialog(
@@ -466,6 +515,8 @@ private fun SearchBox(
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
     onDismiss: (() -> Unit)? = null,
+    onOuting: (() -> Unit)? = null,
+    onPlan: (() -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
@@ -559,9 +610,21 @@ private fun SearchBox(
                         }
                     }
                 }
-            } else if (shortcuts.isNotEmpty() && onMenu != null) {
-                // Tek dokunuşla eve / işe.
+            } else if (onMenu != null) {
+                // Tek dokunuşla eve / işe; planlı çıkış ve hafta sonu gezi kısayolu.
+                val plan = DepartureScheduler.plan
+                val weekend = Calendar.getInstance().get(Calendar.DAY_OF_WEEK).let { it == Calendar.SATURDAY || it == Calendar.SUNDAY }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    if (plan != null && onPlan != null) item {
+                        AssistChip(onClick = onPlan, label = { Text("${clock(plan.time)} · ${plan.place.name}", maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Filled.Schedule, null, Modifier.size(18.dp)) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface))
+                    }
+                    if (weekend && Settings.showWeekendTourButton.value && onOuting != null) item {
+                        AssistChip(onClick = onOuting, label = { Text("Bugün gezelim mi?") },
+                            leadingIcon = { Icon(Icons.Filled.Explore, null, Modifier.size(18.dp)) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface))
+                    }
                     items(shortcuts) { place ->
                         AssistChip(
                             onClick = { pick(place) },
@@ -590,6 +653,7 @@ private fun PreviewPanel(
     onRoadside: (PoiKind) -> Unit,
     onSaveRoute: () -> Unit,
     onShare: () -> Unit,
+    onPlan: () -> Unit,
     onMode: (Boolean) -> Unit, onStart: () -> Unit, onClose: () -> Unit) {
     val nav = NavigationManager
     val route = nav.route ?: return
@@ -612,7 +676,7 @@ private fun PreviewPanel(
                 Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, "Kaydet",
                     tint = if (saved) Brand.Bronze else LocalContentColor.current)
             }
-            OverflowMenu(listOf("Rotayı kaydet" to onSaveRoute, "Varış saatini paylaş" to onShare))
+            OverflowMenu(listOf("Sonra çık (saat planla)" to onPlan, "Rotayı kaydet" to onSaveRoute, "Varış saatini paylaş" to onShare))
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Kapat") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {

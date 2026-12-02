@@ -49,6 +49,10 @@
         </receiver>
 
         <receiver
+            android:name=".nav.DepartureReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".parking.ParkingReceiver"
             android:exported="false" />
 

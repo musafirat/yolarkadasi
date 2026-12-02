@@ -2,6 +2,7 @@ package com.musafirat.yolarkadasi
 
 import android.Manifest
 import android.content.Intent
+import com.musafirat.yolarkadasi.nav.DepartureScheduler
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import com.musafirat.yolarkadasi.parking.ParkingStore
 import android.os.Build
@@ -42,6 +43,10 @@ class MainActivity : ComponentActivity() {
 
     /** Park bildirimindeki "Fotoğraf çek" düğmesi. */
     private fun handle(intent: Intent?) {
+        if (intent?.getBooleanExtra(DepartureScheduler.EXTRA_DEPART, false) == true) {
+            intent.removeExtra(DepartureScheduler.EXTRA_DEPART)
+            DepartureScheduler.due = true
+        }
         intent?.getStringExtra(QuickActions.EXTRA_GO)?.let {
             intent.removeExtra(QuickActions.EXTRA_GO)
             QuickActions.pending = it

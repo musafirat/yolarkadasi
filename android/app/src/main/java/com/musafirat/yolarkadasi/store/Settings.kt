@@ -32,6 +32,10 @@ object Settings {
     val suggestFrequentRoute = Flag("suggestFrequentRoute", true)
     /** 2 saatten uzun sürüşte mola önerisi. */
     val breakReminder = Flag("breakReminder", true)
+    // Gezi modu önerileri.
+    val suggestBreakfast = Flag("suggestBreakfast", true)
+    val suggestDinner = Flag("suggestDinner", true)
+    val showWeekendTourButton = Flag("showWeekendTourButton", true)
     /** Gün batımından sonra koyu harita ve tema; kapalıysa telefonun ayarı geçerli. */
     val autoNightMode = Flag("autoNightMode", true)
     val parkingAsked = Flag("parkingAsked", false)
