@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import androidx.compose.material.icons.filled.Star
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Settings
+import com.musafirat.yolarkadasi.parking.ParkingDetector
+import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,9 +82,17 @@ fun MenuRow(icon: ImageVector, title: String, subtitle: String? = null, onClick:
 }
 
 @Composable
-fun MenuScreen(onBack: () -> Unit, onOffline: () -> Unit, onFavorites: () -> Unit, onSettings: () -> Unit) {
+fun MenuScreen(
+    onBack: () -> Unit,
+    onOffline: () -> Unit,
+    onFavorites: () -> Unit,
+    onSettings: () -> Unit,
+    onParkHere: () -> Unit,
+) {
     Page("Menü", onBack) {
         MenuRow(Icons.Filled.Star, "Sık kullanılanlar", "Ev, iş, kayıtlı yerler ve son gidilenler", onFavorites)
+        HorizontalDivider()
+        MenuRow(Icons.Filled.LocalParking, "Buraya park ettim", "Aracın yerini şimdi kaydet", onParkHere)
         HorizontalDivider()
         MenuRow(Icons.Filled.Download, "Çevrimdışı haritalar", "Bölge indir, internet harcamasın", onOffline)
         HorizontalDivider()
@@ -148,9 +159,35 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Rota")
             Toggle("Ücretli yollardan kaçın", Settings.avoidTolls)
             Toggle("Otoyollardan kaçın", Settings.avoidHighways)
+            SectionTitle("Park")
+            ParkingToggle()
             SectionTitle("Öneriler")
             Toggle("Sık gidilen yeri kaydetmeyi öner", Settings.suggestFavorites)
         }
+    }
+}
+
+@Composable
+private fun ParkingToggle() {
+    val context = LocalContext.current
+    val enable = rememberParkingEnabler()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Otomatik park hatırlatması")
+            if (Settings.autoParking.value && !ParkingDetector.hasPermissions(context)) {
+                Text("İzin eksik: konum için \"Her zaman izin ver\" ve fiziksel etkinlik gerekli.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        Switch(checked = Settings.autoParking.value, onCheckedChange = { on ->
+            if (on) enable() else {
+                Settings.autoParking.value = false
+                ParkingDetector.stop(context)
+            }
+        })
     }
 }
 

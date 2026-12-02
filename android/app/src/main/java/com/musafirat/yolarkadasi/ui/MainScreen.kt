@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,6 +75,11 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.Settings
+import com.musafirat.yolarkadasi.parking.ParkingDetector
+import com.musafirat.yolarkadasi.parking.ParkingStore
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.ui.platform.LocalContext
 import com.musafirat.yolarkadasi.nav.Geo
 import com.musafirat.yolarkadasi.nav.NavigationManager
 import com.musafirat.yolarkadasi.net.PlaceSearch
@@ -99,6 +105,17 @@ fun MainScreen() {
     var navSearch by remember { mutableStateOf(false) }
     var waypointCandidate by remember { mutableStateOf<Place?>(null) }
     var saving by remember { mutableStateOf<Place?>(null) }
+    var showCar by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val enableParking = rememberParkingEnabler()
+    val takePhoto = rememberPhotoTaker()
+    LaunchedEffect(ParkingStore.requestPhoto) {
+        if (ParkingStore.requestPhoto) {
+            ParkingStore.requestPhoto = false
+            showCar = true
+            takePhoto()
+        }
+    }
     BackHandler(enabled = screen != Screen.Map) {
         screen = when (screen) {
             Screen.Offline, Screen.Favorites, Screen.Settings -> Screen.Menu
@@ -135,6 +152,7 @@ fun MainScreen() {
             route = nav.route,
             alternatives = nav.alternatives,
             destination = nav.destination,
+            parkedCar = ParkingStore.parkedCar?.let { it.latitude to it.longitude },
             isNavigating = nav.isNavigating,
             followRequest = followRequest,
             bottomPaddingPx = bottomPanelPx,
@@ -165,6 +183,14 @@ fun MainScreen() {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             horizontalAlignment = Alignment.End,
         ) {
+            if (ParkingStore.parkedCar != null && !nav.isNavigating && nav.route == null && !showCar) {
+                SmallFloatingActionButton(
+                    onClick = { showCar = true },
+                    modifier = Modifier.padding(end = 16.dp, bottom = 12.dp),
+                    containerColor = Brand.Bronze,
+                    contentColor = Color.White,
+                ) { Icon(Icons.Filled.LocalParking, "Aracım") }
+            }
             SmallFloatingActionButton(
                 onClick = { followRequest++ },
                 modifier = Modifier.padding(end = 16.dp, bottom = 12.dp),
@@ -173,6 +199,16 @@ fun MainScreen() {
 
             when {
                 nav.isNavigating -> NavigationBar(onEnd = { nav.end() }, onSearch = { navSearch = true })
+                showCar && ParkingStore.parkedCar != null && nav.route == null && !loading -> ParkedCarPanel(
+                    onWalk = {
+                        val car = ParkingStore.parkedCar!!
+                        showCar = false
+                        preview(Place("Aracın", "", car.latitude, car.longitude), walking = true)
+                    },
+                    onPhoto = takePhoto,
+                    onForget = { ParkingDetector.forget(context); showCar = false },
+                    onClose = { showCar = false },
+                )
                 nav.route != null -> PreviewPanel(
                     onSave = { saving = nav.destination },
                     onMode = { walking -> nav.destination?.let { preview(it, walking) } },
@@ -194,6 +230,10 @@ fun MainScreen() {
                 onOffline = { screen = Screen.Offline },
                 onFavorites = { screen = Screen.Favorites },
                 onSettings = { screen = Screen.Settings },
+                onParkHere = {
+                    nav.location?.let { ParkingDetector.park(context, it.latitude, it.longitude); showCar = true }
+                    screen = Screen.Map
+                },
             )
             Screen.Favorites -> FavoritesScreen(onBack = { screen = Screen.Menu })
             Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu })
@@ -222,6 +262,21 @@ fun MainScreen() {
     }
 
     saving?.let { place -> SavePlaceDialog(place, onDismiss = { saving = null }) }
+
+    // İlk açılışta bir kez: park hatırlatması izinleri.
+    if (!Settings.parkingAsked.value && screen == Screen.Map) {
+        AlertDialog(
+            onDismissRequest = { Settings.parkingAsked.value = true },
+            title = { Text("Park yerini hatırlayayım mı?") },
+            text = {
+                Text("Araçtan inince park yerini kendiliğinden kaydeder, fotoğraf çekmeni önerir ve araca " +
+                    "200 metre kalınca haber verir. Bunun için konum izninde \"Her zaman izin ver\"i seçmen gerekir. " +
+                    "Sonra Menü > Ayarlar'dan kapatabilirsin.")
+            },
+            confirmButton = { TextButton(onClick = enableParking) { Text("Evet") } },
+            dismissButton = { TextButton(onClick = { Settings.parkingAsked.value = true }) { Text("Şimdi değil") } },
+        )
+    }
 
     Favorites.suggestion?.let { place ->
         var name by remember(place) { mutableStateOf(place.name) }
@@ -530,7 +585,7 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit) {
 }
 
 @Composable
-private fun BottomCard(content: @Composable () -> Unit) {
+fun BottomCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),

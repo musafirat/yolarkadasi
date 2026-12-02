@@ -1,6 +1,9 @@
 package com.musafirat.yolarkadasi
 
 import android.Manifest
+import android.content.Intent
+import com.musafirat.yolarkadasi.parking.ParkingDetector
+import com.musafirat.yolarkadasi.parking.ParkingStore
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,14 +29,29 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         permissionRequest.launch(permissions.toTypedArray())
+        handle(intent)
         setContent {
             YolTheme { MainScreen() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** Park bildirimindeki "Fotoğraf çek" düğmesi. */
+    private fun handle(intent: Intent?) {
+        if (intent?.getBooleanExtra(ParkingDetector.EXTRA_TAKE_PHOTO, false) == true) {
+            intent.removeExtra(ParkingDetector.EXTRA_TAKE_PHOTO)
+            ParkingStore.requestPhoto = true
         }
     }
 
     override fun onStart() {
         super.onStart()
         NavigationManager.setAppVisible(true)
+        ParkingDetector.start(this)
     }
 
     override fun onStop() {

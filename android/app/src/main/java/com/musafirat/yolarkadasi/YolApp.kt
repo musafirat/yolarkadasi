@@ -3,6 +3,8 @@ package com.musafirat.yolarkadasi
 import android.app.Application
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.nav.NavigationManager
+import com.musafirat.yolarkadasi.parking.ParkingDetector
+import com.musafirat.yolarkadasi.parking.ParkingStore
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Settings
 import org.maplibre.android.MapLibre
@@ -13,6 +15,7 @@ class YolApp : Application() {
         MapLibre.getInstance(this)
         Settings.init(this)
         Favorites.init(this)
+        ParkingStore.init(this)
         NavigationManager.init(this)
         OfflineMaps.init(this)
     }

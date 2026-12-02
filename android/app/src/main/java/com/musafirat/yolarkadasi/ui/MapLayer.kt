@@ -59,6 +59,7 @@ fun MapLayer(
     route: NavRoute?,
     alternatives: List<NavRoute>,
     destination: Place?,
+    parkedCar: Pair<Double, Double>?,
     isNavigating: Boolean,
     followRequest: Int,
     bottomPaddingPx: Int,
@@ -121,6 +122,15 @@ fun MapLayer(
         )
     }
 
+    LaunchedEffect(style, parkedCar) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("parked")?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(parkedCar?.let {
+                Feature.fromGeometry(Point.fromLngLat(it.second, it.first))
+            }))
+        )
+    }
+
     // Önizlemede tüm rotayı göster.
     LaunchedEffect(map, route, isNavigating, bottomPaddingPx) {
         val m = map ?: return@LaunchedEffect
@@ -149,6 +159,7 @@ private fun addRouteLayers(style: Style) {
     style.addSource(GeoJsonSource("alternatives"))
     style.addSource(GeoJsonSource("route"))
     style.addSource(GeoJsonSource("destination"))
+    style.addSource(GeoJsonSource("parked"))
     style.addLayer(
         LineLayer("alternatives-line", "alternatives").withProperties(
             lineColor(android.graphics.Color.parseColor("#9AA9B5")),
@@ -171,6 +182,14 @@ private fun addRouteLayers(style: Style) {
             lineWidth(6f),
             lineCap(Property.LINE_CAP_ROUND),
             lineJoin(Property.LINE_JOIN_ROUND),
+        )
+    )
+    style.addLayer(
+        CircleLayer("parked-dot", "parked").withProperties(
+            circleRadius(11f),
+            circleColor(Brand.Bronze.toArgb()),
+            circleStrokeColor(Brand.Navy.toArgb()),
+            circleStrokeWidth(4f),
         )
     )
     style.addLayer(
