@@ -9,6 +9,8 @@ Kişisel kullanım için iOS navigasyon uygulaması. SwiftUI + MapKit, API anaht
 - Adım adım Türkçe sesli yönlendirme (arka planda da çalışır)
 - Rotadan çıkınca rotayı yeniden hesaplar
 - CarPlay: harita, hedef arama, rota önizleme ve yönlendirme
+- Araç ve yürüyüş rotası
+- Otomatik park hatırlatması: araçtan inip yürümeye başlayınca (ya da CarPlay kopunca) park yerini kaydeder, fotoğraf çekmeni önerir, araca 200 m kalınca haber verir
 
 Yönlendirme cümlelerini Apple Haritalar telefonun diline göre verir; Türkçe okunması için iPhone dili Türkçe olmalı.
 
@@ -18,6 +20,9 @@ Yönlendirme cümlelerini Apple Haritalar telefonun diline göre verir; Türkçe
 3. iPhone'unu bağlayıp Run'a bas. Simülatörde konumu Features > Location menüsünden verebilirsin.
 
 Gereksinim: iOS 17+.
+
+## Park hatırlatması için izinler
+Konum iznini **Her Zaman** olarak ver (uygulama kapalıyken de park yerini algılayabilsin), Hareket ve Fitness'a ve bildirimlere izin ver.
 
 ## CarPlay
 CarPlay navigasyon uygulamaları Apple'ın `com.apple.developer.carplay-maps` iznini gerektirir. Bu izin ücretli geliştirici hesabıyla

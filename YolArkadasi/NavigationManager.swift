@@ -17,6 +17,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private(set) var isNavigating = false
     private(set) var upcomingIndex = 0
     private(set) var distanceToManeuver: CLLocationDistance = 0
+    private(set) var transportType: MKDirectionsTransportType = .automobile
 
     /// CarPlay ekranı durum değişikliklerini buradan dinler.
     @ObservationIgnored var onChange: (() -> Void)?
@@ -42,18 +43,22 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     // MARK: - Rota
 
-    /// Hedefe araç rotası hesaplar ve önizleme olarak gösterir.
-    func route(to item: MKMapItem) async throws {
-        let newRoute = try await calculateRoute(to: item)
+    /// Hedefe araç ya da yürüyüş rotası hesaplar ve önizleme olarak gösterir.
+    func route(to item: MKMapItem, by transportType: MKDirectionsTransportType) async throws {
+        let newRoute = try await calculateRoute(to: item, by: transportType)
         end()
+        self.transportType = transportType
         destination = item
         route = newRoute
         onChange?()
     }
 
+    private var isWalking: Bool { transportType == .walking }
+
     func start() {
         guard let route, !route.steps.isEmpty else { return }
         isNavigating = true
+        locationManager.activityType = isWalking ? .fitness : .automotiveNavigation
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
         begin(route, intro: "Rota başladı.")
@@ -68,11 +73,11 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         onChange?()
     }
 
-    private func calculateRoute(to item: MKMapItem) async throws -> MKRoute {
+    private func calculateRoute(to item: MKMapItem, by transportType: MKDirectionsTransportType) async throws -> MKRoute {
         let request = MKDirections.Request()
         request.source = .forCurrentLocation()
         request.destination = item
-        request.transportType = .automobile
+        request.transportType = transportType
         let response = try await MKDirections(request: request).calculate()
         guard let first = response.routes.first else { throw MKError(.directionsNotFound) }
         return first
@@ -84,7 +89,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         upcomingIndex = route.steps.count > 1 ? 1 : 0
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.map { $0.distance(from: step.startLocation) } ?? step.distance
-        announcedApproach = distanceToManeuver < 150
+        announcedApproach = distanceToManeuver < approachDistance
         speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
         onChange?()
     }
@@ -115,7 +120,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         distanceToManeuver = location.distance(from: step.startLocation)
 
         // Hızlı giderken güncellemeler arasında manevra noktası kaçmasın diye eşik hızla büyür.
-        let reachedThreshold = max(30, location.speed * 2)
+        let reachedThreshold = isWalking ? 15 : max(30, location.speed * 2)
         if distanceToManeuver < reachedThreshold {
             if upcomingIndex == route.steps.count - 1 {
                 speech.speak("Hedefe ulaştınız.")
@@ -125,13 +130,13 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             upcomingIndex += 1
             let next = route.steps[upcomingIndex]
             distanceToManeuver = step.distance
-            announcedApproach = step.distance < 150
+            announcedApproach = step.distance < approachDistance
             speech.speak("\(Self.spoken(step.distance)) sonra \(next.instructions)")
-        } else if !announcedApproach && distanceToManeuver < 150 {
+        } else if !announcedApproach && distanceToManeuver < approachDistance {
             announcedApproach = true
             speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
         } else if location.horizontalAccuracy < 50,
-                  Self.distance(from: location, to: route.polyline) > 60 {
+                  Self.distance(from: location, to: route.polyline) > (isWalking ? 40 : 60) {
             reroute()
         }
         onChange?()
@@ -144,12 +149,15 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         speech.speak("Rota yeniden hesaplanıyor.")
         Task {
             defer { isRerouting = false }
-            guard let newRoute = try? await calculateRoute(to: destination), isNavigating else { return }
+            guard let newRoute = try? await calculateRoute(to: destination, by: transportType), isNavigating else { return }
             begin(newRoute, intro: "")
         }
     }
 
     // MARK: - Yardımcılar
+
+    /// Manevradan bu kadar önce bir kez daha hatırlatılır.
+    private var approachDistance: CLLocationDistance { isWalking ? 50 : 150 }
 
     static func spoken(_ meters: CLLocationDistance) -> String {
         if meters >= 1000 {

@@ -196,6 +196,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Yol Arkadaşı";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Park ettiğin yerin ya da kolonun fotoğrafını çekmek için.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Aracını park ettiğinde yerini kendiliğinden kaydetmek ve araca yaklaşınca haber vermek için.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Araçtan inip yürümeye başladığını anlayıp park yerini kaydetmek için.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Haritada konumunu göstermek ve rota hesaplamak için konumuna ihtiyaç var.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -226,6 +229,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Yol Arkadaşı";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Park ettiğin yerin ya da kolonun fotoğrafını çekmek için.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Aracını park ettiğinde yerini kendiliğinden kaydetmek ve araca yaklaşınca haber vermek için.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Araçtan inip yürümeye başladığını anlayıp park yerini kaydetmek için.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Haritada konumunu göstermek ve rota hesaplamak için konumuna ihtiyaç var.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

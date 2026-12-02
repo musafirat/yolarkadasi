@@ -3,19 +3,26 @@ import MapKit
 
 struct ContentView: View {
     private let nav = NavigationManager.shared
+    @State private var parking = ParkingStore.shared
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
 
     @State private var query = ""
     @State private var results: [MKMapItem] = []
+    @State private var transportType: MKDirectionsTransportType = .automobile
     @State private var errorMessage: String?
+    @State private var showParkedCar = false
 
     var body: some View {
         Map(position: $position) {
             UserAnnotation()
             if let destination = nav.destination {
                 Marker(destination.name ?? "Hedef", coordinate: destination.placemark.coordinate)
+            }
+            if let car = parking.parkedCar {
+                Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
+                    .tint(.orange)
             }
             if let route = nav.route {
                 MapPolyline(route.polyline)
@@ -38,7 +45,22 @@ struct ContentView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if let route = nav.route { routePanel(route) }
+            if let route = nav.route {
+                routePanel(route)
+            } else {
+                parkingButton
+            }
+        }
+        .sheet(isPresented: $showParkedCar) {
+            ParkedCarView { coordinate in
+                showParkedCar = false
+                transportType = .walking
+                Task { await calculateRoute(to: MKMapItem(placemark: MKPlacemark(coordinate: coordinate))) }
+            }
+        }
+        .sheet(isPresented: $parking.showCamera) {
+            CameraPicker { parking.savePhoto($0) }
+                .ignoresSafeArea()
         }
         .onChange(of: nav.route) { _, route in
             // Rota değiştiğinde (yeni hedef ya da yeniden hesaplama) kamerayı ayarla.
@@ -68,6 +90,12 @@ struct ContentView: View {
                 .textFieldStyle(.roundedBorder)
                 .submitLabel(.search)
                 .onSubmit { Task { await search() } }
+
+            Picker("Ulaşım", selection: $transportType) {
+                Label("Araç", systemImage: "car.fill").tag(MKDirectionsTransportType.automobile)
+                Label("Yürüyüş", systemImage: "figure.walk").tag(MKDirectionsTransportType.walking)
+            }
+            .pickerStyle(.segmented)
 
             if !results.isEmpty {
                 ScrollView {
@@ -119,7 +147,7 @@ struct ContentView: View {
     private func calculateRoute(to item: MKMapItem) async {
         results = []
         do {
-            try await nav.route(to: item)
+            try await nav.route(to: item, by: transportType)
         } catch {
             errorMessage = "Rota hesaplanamadı. Konum izni açık mı?"
         }
@@ -151,6 +179,34 @@ struct ContentView: View {
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    // MARK: - Park
+
+    private var parkingButton: some View {
+        HStack {
+            Spacer()
+            if parking.parkedCar != nil {
+                Button {
+                    showParkedCar = true
+                } label: {
+                    Label("Aracım", systemImage: "car.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+            } else {
+                Button {
+                    guard let location = nav.location else { return }
+                    ParkingDetector.shared.park(at: location.coordinate)
+                    parking.showCamera = true
+                } label: {
+                    Label("Park ettim", systemImage: "parkingsign")
+                }
+                .buttonStyle(.bordered)
+                .background(.regularMaterial, in: Capsule())
+            }
+        }
+        .padding()
     }
 
     // MARK: - Yönlendirme

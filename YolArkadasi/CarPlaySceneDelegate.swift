@@ -39,6 +39,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                                   didDisconnect interfaceController: CPInterfaceController,
                                   from window: CPWindow) {
         nav.onChange = nil
+        // CarPlay bağlantısı kesildi: araç büyük ihtimalle park edildi.
+        ParkingDetector.shared.carDidStop()
         session = nil
         sessionRoute = nil
         previewedRoute = nil
@@ -159,7 +161,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
         Task {
-            try? await nav.route(to: mapItem)
+            try? await nav.route(to: mapItem, by: .automobile)
             interfaceController?.popToRootTemplate(animated: true, completion: nil)
             completionHandler()
         }
