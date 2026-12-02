@@ -27,7 +27,9 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
     private override init() {
         super.init()
         locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        // Park yeri için 10 m yeterli; her 25 m'de bir güncelleme pili korur.
+        locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        locationManager.distanceFilter = 25
         locationManager.activityType = .automotiveNavigation
         locationManager.pausesLocationUpdatesAutomatically = false
     }
@@ -79,6 +81,7 @@ final class ParkingDetector: NSObject, CLLocationManagerDelegate {
         locationManager.allowsBackgroundLocationUpdates = false
         guard let location else { return }
         park(at: location.coordinate)
+        DestinationPredictor.shared.record(Place(name: DestinationPredictor.unnamed, coordinate: location.coordinate))
         notify(id: "parked",
                title: "Aracını mı park ettin?",
                body: "Yerini kaydettim. Kolonun ya da park yerinin fotoğrafını çekmek ister misin?",

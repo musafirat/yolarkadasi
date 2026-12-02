@@ -8,12 +8,26 @@ struct MenuView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink("Gezi modu") {
+                        OutingView { place in
+                            dismiss()
+                            Task {
+                                try? await NavigationManager.shared.preview(to: place, by: .automobile)
+                            }
+                        }
+                    }
+                    NavigationLink("Sık kullanılanlar") {
+                        FavoritesView()
+                    }
                     NavigationLink("Kayıtlı rotalar") {
                         SavedRoutesView { dismiss() }
                     }
                     NavigationLink("Yolculuk geçmişi") {
                         HistoryView()
                     }
+                }
+                Section("Öneriler") {
+                    SuggestionToggles()
                 }
                 Section("Ayarlar") {
                     NavigationLink("Akaryakıt markalarım") {
@@ -75,5 +89,18 @@ struct BrandPickerView: View {
             }
         }
         .navigationTitle(kind == .fuel ? "Akaryakıt markalarım" : "Otopark işletmecileri")
+    }
+}
+
+/// Öneri özelliklerinin aç/kapa düğmeleri.
+struct SuggestionToggles: View {
+    @Bindable private var settings = SettingsStore.shared
+
+    var body: some View {
+        Toggle("Sabah kahvaltı önerisi", isOn: $settings.suggestBreakfast)
+        Toggle("Akşam yemeği önerisi", isOn: $settings.suggestDinner)
+        Toggle("Bu saatte sık gittiğim yere rota", isOn: $settings.suggestFrequentRoute)
+        Toggle("Sık kullanılanlara ekleme sorusu", isOn: $settings.suggestFavorites)
+        Toggle("Hafta sonu gezi modu düğmesi", isOn: $settings.showWeekendTourButton)
     }
 }

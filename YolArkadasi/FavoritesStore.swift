@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Ev, iş ve son gidilen yerler. Cihazda saklanır.
+/// Ev, iş, sık kullanılanlar ve son gidilen yerler. Cihazda saklanır.
 @MainActor
 @Observable
 final class FavoritesStore {
@@ -10,6 +10,13 @@ final class FavoritesStore {
     private(set) var home: Place?
     private(set) var work: Place?
     private(set) var recents: [Place] = []
+    private(set) var favorites: [Place] = []
+    /// Varınca "sık kullanılanlara ekleyeyim mi?" diye sorulacak yer.
+    var suggestion: Place?
+
+    /// Yer başına varış sayısı ve önerisi reddedilen yerler (yaklaşık 100 m'lik kare anahtarıyla).
+    private var visitCounts: [String: Int] = [:]
+    private var declined: Set<String> = []
 
     private let defaults = UserDefaults.standard
 
@@ -17,6 +24,51 @@ final class FavoritesStore {
         home = load("home")
         work = load("work")
         recents = load("recents") ?? []
+        favorites = load("favorites") ?? []
+        visitCounts = load("visitCounts") ?? [:]
+        declined = load("declinedSuggestions") ?? []
+    }
+
+    // MARK: - Sık kullanılanlar
+
+    func isSaved(_ place: Place) -> Bool {
+        ([home, work].compactMap { $0 } + favorites).contains { $0.location.distance(from: place.location) < 100 }
+    }
+
+    func addFavorite(_ place: Place, name: String? = nil) {
+        guard !isSaved(place) else { return }
+        var place = place
+        if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+            place.name = name.trimmingCharacters(in: .whitespaces)
+        }
+        favorites.append(place)
+        save(favorites, "favorites")
+    }
+
+    func removeFavorites(at offsets: IndexSet) {
+        favorites.remove(atOffsets: offsets)
+        save(favorites, "favorites")
+    }
+
+    /// Asıl hedefe varıldı. Aynı yere ikinci kez gidiliyorsa ve kayıtlı değilse eklemeyi öner.
+    func recordArrival(at place: Place) {
+        let key = Self.key(for: place)
+        visitCounts[key, default: 0] += 1
+        save(visitCounts, "visitCounts")
+        if SettingsStore.shared.suggestFavorites,
+           visitCounts[key, default: 0] >= 2, !declined.contains(key), !isSaved(place) {
+            suggestion = place
+        }
+    }
+
+    func declineSuggestion(_ place: Place) {
+        declined.insert(Self.key(for: place))
+        save(declined, "declinedSuggestions")
+        suggestion = nil
+    }
+
+    private static func key(for place: Place) -> String {
+        String(format: "%.3f,%.3f", place.latitude, place.longitude)
     }
 
     func setHome(_ place: Place?) {

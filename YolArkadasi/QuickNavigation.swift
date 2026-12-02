@@ -1,5 +1,14 @@
 import AppIntents
 import Foundation
+import Observation
+
+/// Siri ya da bağlantıdan açılınca hangi ekranın gösterileceği.
+@MainActor
+@Observable
+final class AppRouter {
+    static let shared = AppRouter()
+    var showOuting = false
+}
 
 /// Siri, widget ve kısayollardan "eve/işe götür".
 @MainActor
@@ -22,6 +31,7 @@ enum QuickNavigation {
         switch url.host {
         case "home": Task { await start(FavoritesStore.shared.home) }
         case "work": Task { await start(FavoritesStore.shared.work) }
+        case "gezi": AppRouter.shared.showOuting = true
         default: break
         }
     }
@@ -53,6 +63,17 @@ struct GoWorkIntent: AppIntent {
     }
 }
 
+struct TourModeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Gezi modu"
+    static var openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        AppRouter.shared.showOuting = true
+        return .result(dialog: "Gezi modu açıldı, sana birkaç yer önereyim.")
+    }
+}
+
 struct YolArkadasiShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -66,6 +87,12 @@ struct YolArkadasiShortcuts: AppShortcutsProvider {
             phrases: ["\(.applicationName) işe götür", "\(.applicationName) ile işe git"],
             shortTitle: "İşe götür",
             systemImageName: "briefcase.fill"
+        )
+        AppShortcut(
+            intent: TourModeIntent(),
+            phrases: ["\(.applicationName) bugün beni gezdir", "\(.applicationName) beni gezdir", "\(.applicationName) gezi modu"],
+            shortTitle: "Gezi modu",
+            systemImageName: "sparkles"
         )
     }
 }

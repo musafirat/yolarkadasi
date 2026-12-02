@@ -5,6 +5,11 @@ struct ContentView: View {
     private let nav = NavigationManager.shared
     @State private var parking = ParkingStore.shared
     @State private var favorites = FavoritesStore.shared
+    @State private var completer = SearchCompleter()
+    @State private var suggestionName = ""
+    @State private var predicted: Place?
+    @State private var router = AppRouter.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var visibleRegion: MKCoordinateRegion?
@@ -79,6 +84,9 @@ struct ContentView: View {
         .sheet(isPresented: $showMenu) {
             MenuView()
         }
+        .sheet(isPresented: $router.showOuting) {
+            OutingView { pick($0) }
+        }
         .sheet(isPresented: $parking.showCamera) {
             CameraPicker { parking.savePhoto($0) }
                 .ignoresSafeArea()
@@ -115,6 +123,31 @@ struct ContentView: View {
                     : .rect(route.polyline.boundingMapRect)
             }
         }
+        .task { await suggestFrequentDestination() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await suggestFrequentDestination() } }
+        }
+        .onChange(of: query) { _, text in
+            results = []
+            completer.update(text, region: visibleRegion)
+        }
+        .alert(
+            "Burayı sık kullanılanlara ekleyeyim mi?",
+            isPresented: Binding(get: { favorites.suggestion != nil }, set: { if !$0 { favorites.suggestion = nil } }),
+            presenting: favorites.suggestion
+        ) { place in
+            TextField("Ad", text: $suggestionName)
+            Button("Ekle") {
+                favorites.addFavorite(place, name: suggestionName)
+                favorites.suggestion = nil
+            }
+            Button("Hayır", role: .cancel) { favorites.declineSuggestion(place) }
+        } message: { place in
+            Text("\(place.name) adresine daha önce de gitmiştin.")
+        }
+        .onChange(of: favorites.suggestion) { _, place in
+            suggestionName = place?.name ?? ""
+        }
         .alert(errorMessage ?? "", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -129,12 +162,31 @@ struct ContentView: View {
     /// Yönlendirme sürüyorsa ara nokta olarak eklensin mi diye sorar.
     private func pick(_ place: Place) {
         results = []
+        completer.clear()
         searchWhileNavigating = false
         if nav.isNavigating {
             pendingPlace = place
         } else {
             Task { await run { try await nav.preview(to: place, by: transportType) } }
         }
+    }
+
+    /// Uygulama açılınca, bu saatlerde sık gidilen bir yer varsa rotasını hazır gösterir.
+    private func suggestFrequentDestination() async {
+        guard SettingsStore.shared.suggestFrequentRoute, nav.route == nil else { return }
+        var location = nav.location
+        for _ in 0..<10 where location == nil {
+            try? await Task.sleep(for: .milliseconds(500))
+            location = nav.location
+        }
+        guard let location, var place = DestinationPredictor.shared.predict(from: location) else { return }
+        if place.name == DestinationPredictor.unnamed,
+           let name = try? await CLGeocoder().reverseGeocodeLocation(place.location).first?.name {
+            place.name = name
+        }
+        guard nav.route == nil else { return }
+        try? await nav.preview(to: place, by: .automobile)
+        predicted = place
     }
 
     private func run(_ action: () async throws -> Void) async {
@@ -173,14 +225,48 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
             }
 
-            if results.isEmpty {
-                favoritesRow
-            } else {
+            if !results.isEmpty {
                 resultsList
+            } else if !query.isEmpty && !completer.suggestions.isEmpty {
+                suggestionsList
+            } else {
+                favoritesRow
             }
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    /// Yazarken çıkan adres ve yer önerileri.
+    private var suggestionsList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(completer.suggestions, id: \.self) { suggestion in
+                    Button {
+                        Task {
+                            if let place = await SearchCompleter.place(for: suggestion) {
+                                pick(place)
+                            } else {
+                                errorMessage = "Bu yer bulunamadı."
+                            }
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(suggestion.title).foregroundStyle(.primary)
+                            if !suggestion.subtitle.isEmpty {
+                                Text(suggestion.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                    }
+                    Divider()
+                }
+            }
+        }
+        .frame(maxHeight: 300)
     }
 
     private var favoritesRow: some View {
@@ -188,6 +274,14 @@ struct ContentView: View {
             HStack {
                 favoriteChip("Ev", systemImage: "house.fill", place: favorites.home)
                 favoriteChip("İş", systemImage: "briefcase.fill", place: favorites.work)
+                ForEach(favorites.favorites) { place in
+                    Button {
+                        pick(place)
+                    } label: {
+                        Label(place.name, systemImage: "star.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
                 ForEach(favorites.recents) { place in
                     Button {
                         pick(place)
@@ -234,6 +328,7 @@ struct ContentView: View {
                     .contextMenu {
                         Button("Ev olarak kaydet", systemImage: "house") { favorites.setHome(Place(item)) }
                         Button("İş olarak kaydet", systemImage: "briefcase") { favorites.setWork(Place(item)) }
+                        Button("Sık kullanılanlara ekle", systemImage: "star") { favorites.addFavorite(Place(item)) }
                     }
                     Divider()
                 }
@@ -252,6 +347,7 @@ struct ContentView: View {
 
         do {
             let response = try await MKLocalSearch(request: request).start()
+            completer.clear()
             results = response.mapItems
         } catch {
             results = []
@@ -283,6 +379,11 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(nav.destination?.name ?? "Hedef")
                     .font(.headline)
+                if !nav.isNavigating, let predicted, predicted.id == nav.destination?.id {
+                    Text("Bu saatlerde genelde buraya gidiyorsun")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                }
                 if nav.stops.count > 1 {
                     Text("Önce: \(nav.stops.dropLast().map(\.name).joined(separator: ", "))")
                         .font(.caption)
@@ -367,6 +468,14 @@ struct ContentView: View {
 
     private var parkingButton: some View {
         HStack {
+            if SettingsStore.shared.showWeekendTourButton, Calendar.current.isDateInWeekend(Date()) {
+                Button {
+                    router.showOuting = true
+                } label: {
+                    Label("Gezi modu", systemImage: "sparkles")
+                }
+                .buttonStyle(.borderedProminent)
+            }
             Spacer()
             if parking.parkedCar != nil {
                 Button {
