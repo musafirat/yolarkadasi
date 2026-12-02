@@ -8,6 +8,8 @@ import Observation
 final class AppRouter {
     static let shared = AppRouter()
     var showOuting = false
+    /// Widget ya da bağlantıdan gelen ama yapılamayan istek için kullanıcıya gösterilecek not.
+    var notice: String?
 }
 
 /// Siri, widget ve kısayollardan "eve/işe götür".
@@ -29,10 +31,21 @@ enum QuickNavigation {
     static func handle(_ url: URL) {
         guard url.scheme == "yolarkadasi" else { return }
         switch url.host {
-        case "home": Task { await start(FavoritesStore.shared.home) }
-        case "work": Task { await start(FavoritesStore.shared.work) }
+        case "home": Task { await startOrExplain(FavoritesStore.shared.home, name: "Ev") }
+        case "work": Task { await startOrExplain(FavoritesStore.shared.work, name: "İş") }
         case "gezi": AppRouter.shared.showOuting = true
         default: break
+        }
+    }
+
+    /// Widget'tan gelince: adres yoksa ya da rota bulunamazsa sessiz kalma, nedenini söyle.
+    private static func startOrExplain(_ place: Place?, name: String) async {
+        guard place != nil else {
+            AppRouter.shared.notice = "\(name) adresi henüz kayıtlı değil. Ana ekrandaki \"\(name) ekle\" düğmesiyle ekleyebilirsin."
+            return
+        }
+        if !(await start(place)) {
+            AppRouter.shared.notice = "Rota hesaplanamadı. Konum izni ve internet bağlantısı açık mı?"
         }
     }
 
