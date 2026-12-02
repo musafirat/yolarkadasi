@@ -173,3 +173,32 @@ struct MealRotationTests {
         #expect(OutingSuggester.choose(from: [], history: [:], now: now) == nil)
     }
 }
+
+struct JokeDestinationTests {
+    @Test func jokeWordsGetAQuip() {
+        #expect(JokeDestinations.quip(for: "Uzaya") != nil)
+        #expect(JokeDestinations.quip(for: "Fizan'a") != nil)
+        #expect(JokeDestinations.quip(for: "  DÜNYANIN SONUNA ") != nil)
+        #expect(JokeDestinations.quip(for: "Uzaklara") != nil)
+    }
+
+    @Test func realPlacesAreSearched() {
+        #expect(JokeDestinations.quip(for: "Fizan Kafe") == nil)
+        #expect(JokeDestinations.quip(for: "Ayazağa") == nil)
+        #expect(JokeDestinations.quip(for: "Kadıköy") == nil)
+    }
+}
+
+struct FavoriteMatchTests {
+    @Test func matchesStartOfNameOrWord() {
+        #expect(FavoritesStore.matches("Annemler", query: "annem"))
+        #expect(FavoritesStore.matches("Spor salonu", query: "salon"))
+        #expect(FavoritesStore.matches("İş", query: "is"))
+        #expect(FavoritesStore.matches("Ev", query: "EV"))
+    }
+
+    @Test func doesNotMatchMiddleOrEmpty() {
+        #expect(!FavoritesStore.matches("Annemler", query: "mler"))
+        #expect(!FavoritesStore.matches("Ev", query: "  "))
+    }
+}

@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var results: [MKMapItem] = []
     @State private var transportType: MKDirectionsTransportType = .automobile
     @State private var errorMessage: String?
+    /// "Uzaya", "Fizan'a" gibi şaka aramalara espri.
+    @State private var joke: String?
     @State private var showParkedCar = false
     /// Yönlendirme sırasında arama panelini açar.
     @State private var searchWhileNavigating = false
@@ -289,6 +291,11 @@ struct ContentView: View {
         )) {
             Button("Tamam", role: .cancel) {}
         }
+        .alert("😄", isPresented: Binding(get: { joke != nil }, set: { if !$0 { joke = nil } })) {
+            Button("Tamam, ciddi bir yer yazayım") { query = "" }
+        } message: {
+            Text(joke ?? "")
+        }
         .alert(errorMessage ?? "", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -425,7 +432,7 @@ struct ContentView: View {
             }
             if !results.isEmpty {
                 resultsList
-            } else if !query.isEmpty && !completer.suggestions.isEmpty {
+            } else if !query.isEmpty && (!completer.suggestions.isEmpty || !favorites.matches(query).isEmpty) {
                 suggestionsList
             } else {
                 favoritesRow
@@ -439,6 +446,18 @@ struct ContentView: View {
     private var suggestionsList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                // Kayıtlı yerler üstte: "ev", "annem" yazınca listeyi kaydırmadan seçilir.
+                ForEach(favorites.matches(query), id: \.place.id) { match in
+                    Button {
+                        pick(match.place)
+                    } label: {
+                        Label(match.title, systemImage: match.icon)
+                            .foregroundStyle(Color.accentColor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 8)
+                    }
+                    Divider()
+                }
                 ForEach(completer.suggestions, id: \.self) { suggestion in
                     Button {
                         Task {
@@ -568,6 +587,18 @@ struct ContentView: View {
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
+        if let quip = JokeDestinations.quip(for: text) {
+            completer.clear()
+            joke = quip
+            return
+        }
+        // Tek kayıtlı yer eşleşiyorsa (ör. "ev", "annem") aramadan doğrudan ona git.
+        let saved = favorites.matches(text)
+        if saved.count == 1, settingSlot == nil {
+            query = ""
+            pick(saved[0].place)
+            return
+        }
 
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = text

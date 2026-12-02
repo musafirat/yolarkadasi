@@ -5,6 +5,12 @@ struct FavoritesView: View {
     let onPick: (Place) -> Void
     @State private var store = FavoritesStore.shared
     @State private var showAdd = false
+    @State private var filter = ""
+
+    /// Arama kutusuna yazılana göre; boşsa hepsi.
+    private var shown: [Place] {
+        filter.isEmpty ? store.favorites : store.favorites.filter { FavoritesStore.matches($0.name, query: filter) }
+    }
 
     var body: some View {
         List {
@@ -15,7 +21,7 @@ struct FavoritesView: View {
                 Text("Ev ve işi ana ekrandaki \"Ev ekle\" / \"İş ekle\" düğmesiyle ayarlarsın; değiştirmek için düğmeye uzun bas.")
             }
             Section {
-                ForEach(store.favorites) { place in
+                ForEach(shown) { place in
                     Button {
                         onPick(place)
                     } label: {
@@ -23,7 +29,10 @@ struct FavoritesView: View {
                     }
                     .contextMenu { IconMenu(place: place) }
                 }
-                .onDelete { store.removeFavorites(at: $0) }
+                .onDelete { offsets in
+                    let places = offsets.map { shown[$0] }
+                    places.forEach(store.removeFavorite)
+                }
             } header: {
                 Text("Sık kullanılanlar")
             } footer: {
@@ -31,6 +40,7 @@ struct FavoritesView: View {
             }
         }
         .navigationTitle("Sık kullanılanlar")
+        .searchable(text: $filter, prompt: "Ara: annem, spor…")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Ekle", systemImage: "plus") { showAdd = true }

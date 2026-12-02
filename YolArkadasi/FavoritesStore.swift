@@ -45,6 +45,21 @@ final class FavoritesStore {
         save(favorites, "favorites")
     }
 
+    /// Aramada yazılanla eşleşen kayıtlı yerler: "ev", "iş" ya da sık kullanılanın adının başı ("ann" → Annemler).
+    func matches(_ query: String) -> [(title: String, icon: String, place: Place)] {
+        let all = [home.map { ("Ev", "house.fill", $0) }, work.map { ("İş", "briefcase.fill", $0) }].compactMap { $0 }
+            + favorites.map { ($0.name, $0.symbol, $0) }
+        return all.filter { Self.matches($0.0, query: query) }
+    }
+
+    /// Adın kendisi ya da herhangi bir kelimesi yazılanla başlıyorsa eşleşir; Türkçe karakter ve büyük harf fark etmez.
+    nonisolated static func matches(_ name: String, query: String) -> Bool {
+        let key = JokeDestinations.normalized(query)
+        guard !key.isEmpty else { return false }
+        let normalizedName = JokeDestinations.normalized(name)
+        return normalizedName.hasPrefix(key) || normalizedName.split(separator: " ").contains { $0.hasPrefix(key) }
+    }
+
     func setIcon(_ icon: String, for place: Place) {
         guard let index = favorites.firstIndex(where: { $0.id == place.id }) else { return }
         favorites[index].icon = icon
@@ -53,11 +68,6 @@ final class FavoritesStore {
 
     func removeFavorite(_ place: Place) {
         favorites.removeAll { $0.id == place.id }
-        save(favorites, "favorites")
-    }
-
-    func removeFavorites(at offsets: IndexSet) {
-        favorites.remove(atOffsets: offsets)
         save(favorites, "favorites")
     }
 
