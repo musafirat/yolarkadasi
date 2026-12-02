@@ -1,0 +1,277 @@
+package com.musafirat.yolarkadasi.nav
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.musafirat.yolarkadasi.NavRoute
+import com.musafirat.yolarkadasi.Place
+import com.musafirat.yolarkadasi.net.Router
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.max
+
+/**
+ * Uygulamanın navigasyon durumu (iOS'taki NavigationManager'ın karşılığı).
+ *
+ * `stops` sırayla gidilecek yerlerdir: önce ara noktalar, en sonda asıl hedef. `route` her zaman ilk durağa gider.
+ * `upcomingIndex`, sıradaki manevranın adımıdır.
+ */
+@SuppressLint("StaticFieldLeak") // Yalnızca uygulama bağlamı tutulur.
+object NavigationManager {
+    var location by mutableStateOf<Location?>(null)
+        private set
+    var stops by mutableStateOf<List<Place>>(emptyList())
+        private set
+    var route by mutableStateOf<NavRoute?>(null)
+        private set
+    var alternatives by mutableStateOf<List<NavRoute>>(emptyList())
+        private set
+    var isNavigating by mutableStateOf(false)
+        private set
+    var isWalking by mutableStateOf(false)
+        private set
+    var upcomingIndex by mutableIntStateOf(0)
+        private set
+    var distanceToManeuver by mutableDoubleStateOf(0.0)
+        private set
+
+    val destination: Place? get() = stops.lastOrNull()
+
+    val upcomingStep: NavRoute.Step?
+        get() = route?.takeIf { isNavigating }?.steps?.getOrNull(upcomingIndex)
+
+    /** Sıradaki durağa kalan mesafe (metre). */
+    val remainingDistance: Double
+        get() {
+            val route = route ?: return 0.0
+            if (!isNavigating) return route.distance
+            return distanceToManeuver + route.steps.drop(upcomingIndex).sumOf { it.distance }
+        }
+
+    /** Tahmini varış (epoch ms). */
+    val eta: Long?
+        get() {
+            val route = route ?: return null
+            val ratio = if (route.distance > 0) remainingDistance / route.distance else 1.0
+            return System.currentTimeMillis() + (route.duration * ratio * 1000).toLong()
+        }
+
+    private lateinit var context: Context
+    private lateinit var locationManager: LocationManager
+    private lateinit var speech: SpeechGuide
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var announcedApproach = false
+    private var isRerouting = false
+    private var lastReroute = 0L
+    private var lastOffRouteCheck = 0L
+    private var listening = false
+    private var appVisible = true
+
+    val hasTurkishVoice: Boolean get() = speech.hasTurkishVoice
+
+    fun init(context: Context) {
+        this.context = context.applicationContext
+        locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        speech = SpeechGuide(this.context)
+    }
+
+    fun say(text: String) = speech.speak(text)
+
+    // region Rota
+
+    /** Hedefe araç ya da yürüyüş rotası hesaplar ve önizleme olarak gösterir. */
+    suspend fun preview(place: Place, walking: Boolean) {
+        val from = location ?: throw IllegalStateException("Konum henüz bulunamadı.")
+        val routes = Router.route(listOf(from.latitude to from.longitude, place.latitude to place.longitude),
+            walking, alternates = 2)
+        end()
+        isWalking = walking
+        stops = listOf(place)
+        route = routes.first()
+        alternatives = routes
+    }
+
+    /** Önizlemede başka bir rota seçeneğine geçer. */
+    fun select(option: NavRoute) {
+        if (!isNavigating && option in alternatives) route = option
+    }
+
+    fun start() {
+        val route = route ?: return
+        if (route.steps.isEmpty()) return
+        isNavigating = true
+        alternatives = emptyList()
+        // Pil: en sık konum güncellemesi yalnızca yönlendirme sırasında.
+        listen()
+        ContextCompat.startForegroundService(context, Intent(context, NavigationService::class.java))
+        begin(route, "Rota başladı.")
+    }
+
+    /** Yönlendirmeyi bitirir ve rotayı temizler. */
+    fun end() {
+        val wasNavigating = isNavigating
+        isNavigating = false
+        route = null
+        stops = emptyList()
+        alternatives = emptyList()
+        if (wasNavigating) {
+            context.stopService(Intent(context, NavigationService::class.java))
+            listen()
+        }
+    }
+
+    private suspend fun calculateRoute(to: Place): NavRoute {
+        val from = location ?: throw IllegalStateException("Konum yok")
+        return Router.route(listOf(from.latitude to from.longitude, to.latitude to to.longitude), isWalking).first()
+    }
+
+    private fun begin(route: NavRoute, intro: String) {
+        this.route = route
+        // İlk adım başlangıç noktasıdır ("... yönünde ilerleyin").
+        upcomingIndex = if (route.steps.size > 1) 1 else 0
+        val step = route.steps[upcomingIndex]
+        distanceToManeuver = location?.let { Geo.distance(it.latitude, it.longitude, step.latitude, step.longitude) }
+            ?: step.distance
+        announcedApproach = distanceToManeuver < approachDistance
+        speech.speak("$intro ${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}".trim())
+        NavigationService.refresh(context)
+    }
+
+    /** Bir durağa varıldı: ara noktaysa sıradakine devam et, asıl hedefse bitir. */
+    private fun arrivedAtStop() {
+        if (stops.size <= 1) {
+            speech.speak("Hedefe ulaştınız.")
+            end()
+            return
+        }
+        stops = stops.drop(1)
+        speech.speak("Ara noktaya ulaştınız. Rota ${stops[0].name} için hesaplanıyor.")
+        val next = stops[0]
+        scope.launch {
+            try {
+                val newRoute = calculateRoute(next)
+                if (isNavigating) begin(newRoute, "")
+            } catch (e: Exception) {
+                speech.speak("Rota hesaplanamadı.")
+            }
+        }
+    }
+
+    // endregion
+
+    // region Konum
+
+    /** Konum izni verilince ve uygulama öne/arkaya geçince çağrılır. */
+    fun setAppVisible(visible: Boolean) {
+        appVisible = visible
+        listen()
+    }
+
+    private val listener = LocationListener { handle(it) }
+
+    /**
+     * Konum dinlemeyi duruma göre ayarlar. Yönlendirme yokken uygulama arka plandaysa GPS tamamen kapanır;
+     * öndeyken seyrek güncelleme yeterli.
+     */
+    @SuppressLint("MissingPermission")
+    fun listen() {
+        if (!::locationManager.isInitialized) return
+        if (listening) {
+            locationManager.removeUpdates(listener)
+            listening = false
+        }
+        if (!isNavigating && !appVisible) return
+        if (!LocationPermission.granted(context)) return
+        val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            locationManager.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER
+        else LocationManager.GPS_PROVIDER
+        val (interval, minDistance) = if (isNavigating) 1000L to 0f else 3000L to 15f
+        try {
+            if (location == null) {
+                listOf(provider, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+                    .firstNotNullOfOrNull { runCatching { locationManager.getLastKnownLocation(it) }.getOrNull() }
+                    ?.let { location = it }
+            }
+            locationManager.requestLocationUpdates(provider, interval, minDistance, listener, Looper.getMainLooper())
+            listening = true
+        } catch (e: Exception) {
+            listening = false
+        }
+    }
+
+    private fun handle(location: Location) {
+        this.location = location
+        val route = route ?: return
+        if (!isNavigating || upcomingIndex >= route.steps.size) return
+
+        val step = route.steps[upcomingIndex]
+        distanceToManeuver = Geo.distance(location.latitude, location.longitude, step.latitude, step.longitude)
+
+        // Hızlı giderken güncellemeler arasında manevra noktası kaçmasın diye eşik hızla büyür.
+        val reachedThreshold = if (isWalking) 15.0 else max(30.0, location.speed * 2.0)
+        val now = System.currentTimeMillis()
+        if (distanceToManeuver < reachedThreshold) {
+            if (upcomingIndex == route.steps.size - 1) {
+                arrivedAtStop()
+                return
+            }
+            upcomingIndex += 1
+            val next = route.steps[upcomingIndex]
+            distanceToManeuver = step.distance
+            announcedApproach = step.distance < approachDistance
+            speech.speak("${Geo.spoken(step.distance)} sonra ${spokenInstruction(next)}")
+        } else if (!announcedApproach && distanceToManeuver < approachDistance) {
+            announcedApproach = true
+            speech.speak("${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}")
+        } else if (location.accuracy < 50 && now - lastOffRouteCheck > 3000) {
+            // Rota çizgisini taramak uzun rotalarda pahalı; 3 saniyede bir yeterli.
+            lastOffRouteCheck = now
+            val off = Geo.distanceToPolyline(location.latitude, location.longitude, route.points)
+            if (off > (if (isWalking) 40 else 60)) reroute()
+        }
+        NavigationService.refresh(context)
+    }
+
+    private fun reroute() {
+        val target = stops.firstOrNull() ?: return
+        val now = System.currentTimeMillis()
+        if (isRerouting || now - lastReroute < 15_000) return
+        isRerouting = true
+        lastReroute = now
+        speech.speak("Rota yeniden hesaplanıyor.")
+        scope.launch {
+            try {
+                val newRoute = calculateRoute(target)
+                if (isNavigating) begin(newRoute, "")
+            } catch (_: Exception) {
+            } finally {
+                isRerouting = false
+            }
+        }
+    }
+
+    // endregion
+
+    /** Manevradan bu kadar önce bir kez daha hatırlatılır. */
+    private val approachDistance: Double get() = if (isWalking) 50.0 else 150.0
+
+    private val turkish = Locale("tr", "TR")
+
+    /** "Sağa dönün." → "sağa dönün" (mesafeden sonra okunacak). */
+    private fun spokenInstruction(step: NavRoute.Step): String =
+        step.instruction.trimEnd('.').replaceFirstChar { it.lowercase(turkish) }
+}
