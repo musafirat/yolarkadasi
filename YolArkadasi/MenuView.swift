@@ -71,6 +71,11 @@ struct MenuView: View {
                         BrandPickerView(kind: .parking)
                     }
                 }
+                Section {
+                    NavigationLink("Hakkımızda") {
+                        AboutView()
+                    }
+                }
             }
             .navigationTitle("Menü")
             .navigationBarTitleDisplayMode(.inline)
