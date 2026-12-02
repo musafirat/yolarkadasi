@@ -32,7 +32,8 @@ struct ContentView: View {
     @State private var settingSlot: String?
     @FocusState private var searchFocused: Bool
 
-    var body: some View {
+    /// Harita, paneller ve sayfalar. (Derleyici tek uzun zincirde zorlandığı için gövde ikiye bölündü.)
+    private var mainView: some View {
         Map(position: $position) {
             UserAnnotation()
             ForEach(nav.stops) { stop in
@@ -146,6 +147,10 @@ struct ContentView: View {
         } message: { place in
             Text("\(place.name), \(nav.destination?.name ?? "hedef") yolunda uğranacak durak olur.")
         }
+    }
+
+    var body: some View {
+        mainView
         .onOpenURL { QuickNavigation.handle($0) }
         .fullScreenCover(isPresented: Binding(get: { !settings.onboardingDone }, set: { _ in })) {
             OnboardingView {
