@@ -21,7 +21,6 @@ struct ContentView: View {
     @State private var errorMessage: String?
     /// "Uzaya", "Fizan'a" gibi şaka aramalara espri.
     @State private var joke: String?
-    @State private var showParkedCar = false
     /// Yönlendirme sırasında arama panelini açar.
     @State private var searchWhileNavigating = false
     /// Yönlendirme sırasında seçilen yer: ara nokta mı yeni hedef mi diye sorulur.
@@ -148,9 +147,9 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showParkedCar) {
+        .sheet(isPresented: $router.showParkedCar) {
             ParkedCarView { coordinate in
-                showParkedCar = false
+                router.showParkedCar = false
                 transportType = .walking
                 pick(Place(name: "Aracım", coordinate: coordinate))
             }
@@ -489,6 +488,16 @@ struct ContentView: View {
     private var favoritesRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {
+                // Park edilmiş araç: rota önizlemesi açık olsa da üstte hep görünsün.
+                if parking.parkedCar != nil {
+                    Button {
+                        router.showParkedCar = true
+                    } label: {
+                        Label("Aracım", systemImage: "car.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("BrandBronze"))
+                }
                 favoriteChip("Ev", systemImage: "house.fill", place: favorites.home)
                 favoriteChip("İş", systemImage: "briefcase.fill", place: favorites.work)
                 Button {
@@ -907,7 +916,7 @@ struct ContentView: View {
             Spacer()
             if parking.parkedCar != nil {
                 Button {
-                    showParkedCar = true
+                    router.showParkedCar = true
                 } label: {
                     Label("Aracım", systemImage: "car.fill")
                 }

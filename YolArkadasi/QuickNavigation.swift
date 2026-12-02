@@ -8,6 +8,8 @@ import Observation
 final class AppRouter {
     static let shared = AppRouter()
     var showOuting = false
+    /// Park edilen aracın sayfası (menüden ya da ana ekrandan).
+    var showParkedCar = false
     /// Widget ya da bağlantıdan gelen ama yapılamayan istek için kullanıcıya gösterilecek not.
     var notice: String?
 }
