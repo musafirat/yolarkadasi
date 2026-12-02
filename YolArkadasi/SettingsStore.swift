@@ -1,0 +1,74 @@
+import Foundation
+import Observation
+
+/// Kullanıcının seçtiği akaryakıt markaları ve otopark işletmecileri.
+@MainActor
+@Observable
+final class SettingsStore {
+    static let shared = SettingsStore()
+
+    static let defaultFuelBrands = [
+        "Opet", "Shell", "Petrol Ofisi", "BP", "TotalEnergies", "Aytemiz", "Lukoil",
+        "Türkiye Petrolleri", "Alpet", "Kadoil", "Moil", "Sunpet", "GO"
+    ]
+    static let defaultParkingOperators = ["İSPARK", "İzelman", "Belpa", "Kocaeli Park"]
+
+    /// Listede görünen tüm markalar (varsayılanlar + kullanıcının eklediği).
+    private(set) var fuelBrands: [String]
+    private(set) var parkingOperators: [String]
+    /// Seçili olanlar. Boşsa hepsi gösterilir.
+    private(set) var selectedFuelBrands: Set<String>
+    private(set) var selectedParkingOperators: Set<String>
+
+    private let defaults = UserDefaults.standard
+
+    private init() {
+        fuelBrands = defaults.stringArray(forKey: "fuelBrands") ?? Self.defaultFuelBrands
+        parkingOperators = defaults.stringArray(forKey: "parkingOperators") ?? Self.defaultParkingOperators
+        selectedFuelBrands = Set(defaults.stringArray(forKey: "selectedFuelBrands") ?? [])
+        selectedParkingOperators = Set(defaults.stringArray(forKey: "selectedParkingOperators") ?? [])
+    }
+
+    func toggleFuelBrand(_ brand: String) {
+        selectedFuelBrands.formSymmetricDifference([brand])
+        defaults.set(Array(selectedFuelBrands), forKey: "selectedFuelBrands")
+    }
+
+    func toggleParkingOperator(_ name: String) {
+        selectedParkingOperators.formSymmetricDifference([name])
+        defaults.set(Array(selectedParkingOperators), forKey: "selectedParkingOperators")
+    }
+
+    func addFuelBrand(_ brand: String) {
+        let brand = brand.trimmingCharacters(in: .whitespaces)
+        guard !brand.isEmpty, !fuelBrands.contains(brand) else { return }
+        fuelBrands.append(brand)
+        defaults.set(fuelBrands, forKey: "fuelBrands")
+        toggleFuelBrand(brand)
+    }
+
+    func addParkingOperator(_ name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !parkingOperators.contains(name) else { return }
+        parkingOperators.append(name)
+        defaults.set(parkingOperators, forKey: "parkingOperators")
+        toggleParkingOperator(name)
+    }
+
+    /// Yer adı seçili markalardan biriyle eşleşiyor mu? Hiç seçim yoksa her yer geçer.
+    static func matches(_ name: String, any brands: Set<String>) -> Bool {
+        guard !brands.isEmpty else { return true }
+        let normalizedName = normalize(name)
+        let words = Set(normalizedName.split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        return brands.contains { brand in
+            let key = normalize(brand)
+            // Kısa adlar ("GO", "BP") başka kelimelerin içinde yanlış eşleşmesin diye tam kelime aranır.
+            return key.count <= 3 ? words.contains(key) : normalizedName.contains(key)
+        }
+    }
+
+    private static func normalize(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "tr_TR"))
+            .replacingOccurrences(of: "ı", with: "i")
+    }
+}
