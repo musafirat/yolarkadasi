@@ -18,6 +18,14 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private(set) var upcomingIndex = 0
     private(set) var distanceToManeuver: CLLocationDistance = 0
     private(set) var transportType: MKDirectionsTransportType = .automobile
+    /// Önizlemedeki rota seçenekleri (ilki MapKit'in önerdiği). Yönlendirme başlayınca boşalır.
+    private(set) var alternatives: [NavRoute] = []
+    /// 2 saatten uzun sürüşte mola önerisi gösterilsin mi.
+    var suggestBreak = false
+    /// Benzinlik / şarj durağına varıldı: "Ne kadar aldın?" sorulsun.
+    var askFuelLog = false
+    /// Benzinlik ya da şarj listesinden seçilen durakların kimlikleri.
+    @ObservationIgnored var fuelStops: Set<UUID> = []
 
     /// CarPlay ekranı durum değişikliklerini buradan dinler.
     @ObservationIgnored var onChange: (() -> Void)?
@@ -28,6 +36,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var isRerouting = false
     @ObservationIgnored private var lastReroute = Date.distantPast
     @ObservationIgnored private var lastOffRouteCheck = Date.distantPast
+    @ObservationIgnored private var drivingSince: Date?
+    @ObservationIgnored private var stoppedSince: Date?
 
     /// Asıl hedef (son durak).
     var destination: Place? { stops.last }
@@ -67,12 +77,20 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     /// Hedefe araç ya da yürüyüş rotası hesaplar ve önizleme olarak gösterir.
     func preview(to place: Place, by transportType: MKDirectionsTransportType) async throws {
-        let newRoute = try await calculateRoute(to: place, by: transportType)
+        let routes = try await calculateRoutes(to: place, by: transportType, alternates: true)
         end()
         self.transportType = transportType
         stops = [place]
-        route = newRoute
+        route = routes[0]
+        alternatives = routes
         FavoritesStore.shared.addRecent(place)
+        onChange?()
+    }
+
+    /// Önizlemede başka bir rota seçeneğine geçer.
+    func select(_ option: NavRoute) {
+        guard !isNavigating, alternatives.contains(where: { $0 === option }) else { return }
+        route = option
         onChange?()
     }
 
@@ -89,6 +107,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     func addWaypoint(_ place: Place) async throws {
         let newRoute = try await calculateRoute(to: place, by: transportType)
         stops.insert(place, at: 0)
+        alternatives = []
         if isNavigating {
             begin(newRoute, intro: "Ara nokta eklendi.")
         } else {
@@ -102,6 +121,9 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     func start() {
         guard let route, !route.steps.isEmpty else { return }
         isNavigating = true
+        alternatives = []
+        drivingSince = Date()
+        stoppedSince = nil
         locationManager.activityType = isWalking ? .fitness : .automotiveNavigation
         // Pil: en yüksek hassasiyet sadece yönlendirme sırasında.
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
@@ -122,6 +144,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         useIdleAccuracy()
         route = nil
         stops = []
+        alternatives = []
+        drivingSince = nil
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
         LiveActivityController.shared.end()
@@ -135,13 +159,24 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     }
 
     private func calculateRoute(to place: Place, by transportType: MKDirectionsTransportType) async throws -> NavRoute {
+        try await calculateRoutes(to: place, by: transportType, alternates: false)[0]
+    }
+
+    private func calculateRoutes(to place: Place, by transportType: MKDirectionsTransportType,
+                                 alternates: Bool) async throws -> [NavRoute] {
         let request = MKDirections.Request()
         request.source = .forCurrentLocation()
         request.destination = place.mapItem
         request.transportType = transportType
+        request.requestsAlternateRoutes = alternates
+        if transportType == .automobile {
+            let settings = SettingsStore.shared
+            request.tollPreference = settings.avoidTolls ? .avoid : .any
+            request.highwayPreference = settings.avoidHighways ? .avoid : .any
+        }
         let response = try await MKDirections(request: request).calculate()
-        guard let first = response.routes.first else { throw MKError(.directionsNotFound) }
-        return NavRoute(first)
+        guard !response.routes.isEmpty else { throw MKError(.directionsNotFound) }
+        return response.routes.prefix(3).map { NavRoute($0) }
     }
 
     private func begin(_ route: NavRoute, intro: String) {
@@ -160,6 +195,9 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     /// Bir durağa varıldı: ara noktaysa sıradakine devam et, asıl hedefse bitir.
     private func arrivedAtStop() {
+        if let stop = stops.first, fuelStops.remove(stop.id) != nil {
+            askFuelLog = true
+        }
         guard stops.count > 1 else {
             let arrived = destination
             speech.speak("Hedefe ulaştınız.")
@@ -205,7 +243,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private func handle(_ location: CLLocation) {
         self.location = location
         guard isNavigating, let route, upcomingIndex < route.steps.count else { return }
-        if !isWalking { SpeedMonitor.shared.update(location) }
+        if !isWalking {
+            SpeedMonitor.shared.update(location)
+            checkBreak(location)
+        }
         TripRecorder.shared.add(location)
 
         let step = route.steps[upcomingIndex]
@@ -236,6 +277,23 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         }
         if let activityState { LiveActivityController.shared.update(activityState) }
         onChange?()
+    }
+
+    /// 2 saat aralıksız sürüşte mola önerir. 10 dakikadan uzun durmak molayı sayılır.
+    private func checkBreak(_ location: CLLocation) {
+        let now = Date()
+        if location.speed >= 0 && location.speed < 1 {
+            let since = stoppedSince ?? now
+            stoppedSince = since
+            if now.timeIntervalSince(since) > 600 { drivingSince = now }
+        } else {
+            stoppedSince = nil
+        }
+        guard SettingsStore.shared.breakReminder, let drivingSince,
+              now.timeIntervalSince(drivingSince) > 2 * 3600 else { return }
+        self.drivingSince = now
+        suggestBreak = true
+        speech.speak("İki saattir yoldasın. Mola vermek ister misin?")
     }
 
     private var activityState: TripActivityAttributes.ContentState? {

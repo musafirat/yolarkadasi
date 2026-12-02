@@ -67,6 +67,7 @@ final class TripRecorder {
         guard trip.distance > 200 else { return }
         if !isWalking {
             trip.fuelCost = VehicleStore.shared.estimate(distance: trip.distance)?.cost
+            VehicleStore.shared.addDistance(trip.distance)
         }
         trips.insert(trip, at: 0)
         save()

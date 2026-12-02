@@ -30,6 +30,13 @@ struct MenuView: View {
                     SuggestionToggles()
                 }
                 Section {
+                    RoutePreferenceToggles()
+                } header: {
+                    Text("Rota tercihleri")
+                } footer: {
+                    Text("Yeni hesaplanan rotalarda geçerli. Önizlemede 3'e kadar alternatif rota gösterilir.")
+                }
+                Section {
                     NavigationScreenToggles()
                 } header: {
                     Text("Yönlendirme ekranı")
@@ -110,6 +117,17 @@ struct NavigationScreenToggles: View {
         Toggle("Tahmini yakıt ve maliyet", isOn: $settings.navShowFuel)
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
+        Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
+        Toggle("Gün batımında gece modu", isOn: $settings.autoNightMode)
+    }
+}
+
+struct RoutePreferenceToggles: View {
+    @Bindable private var settings = SettingsStore.shared
+
+    var body: some View {
+        Toggle("Ücretli yollardan kaçın", isOn: $settings.avoidTolls)
+        Toggle("Otoyollardan kaçın", isOn: $settings.avoidHighways)
     }
 }
 

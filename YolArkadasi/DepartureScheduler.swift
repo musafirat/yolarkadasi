@@ -1,4 +1,5 @@
 import Foundation
+import MapKit
 import Observation
 import UserNotifications
 
@@ -9,6 +10,7 @@ final class DepartureScheduler {
     static let shared = DepartureScheduler()
     static let category = "DEPART"
     private static let requestID = "planned-departure"
+    private static let soonRequestID = "planned-departure-soon"
 
     struct Plan: Codable {
         var place: Place
@@ -28,13 +30,24 @@ final class DepartureScheduler {
     }
 
     /// Bildirim izni yoksa false döner.
-    func schedule(_ place: Place, walking: Bool, at date: Date) async -> Bool {
+    /// Verilen saatte yola çıkılırsa, trafik tahminiyle yolculuk süresi.
+    static func travelTime(to place: Place, walking: Bool, departure: Date) async -> TimeInterval? {
+        let request = MKDirections.Request()
+        request.source = .forCurrentLocation()
+        request.destination = place.mapItem
+        request.transportType = walking ? .walking : .automobile
+        request.departureDate = max(departure, Date())
+        return try? await MKDirections(request: request).calculateETA().expectedTravelTime
+    }
+
+    /// `note`: bildirime eklenecek trafik bilgisi. 15 dakika önce de hatırlatılır.
+    func schedule(_ place: Place, walking: Bool, at date: Date, note: String? = nil) async -> Bool {
         let center = UNUserNotificationCenter.current()
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return false }
 
         let content = UNMutableNotificationContent()
         content.title = "Yola çıkma vakti"
-        content.body = "\(place.name) için yönlendirme hazır. Dokun, başlasın."
+        content.body = "\(place.name) için yönlendirme hazır. Dokun, başlasın." + (note.map { " \($0)" } ?? "")
         content.sound = .default
         content.categoryIdentifier = Self.category
 
@@ -49,13 +62,24 @@ final class DepartureScheduler {
         } catch {
             return false
         }
+        center.removePendingNotificationRequests(withIdentifiers: [Self.soonRequestID])
+        let soon = date.addingTimeInterval(-15 * 60)
+        if soon > Date() {
+            let early = UNMutableNotificationContent()
+            early.title = "15 dakika sonra yola çıkıyorsun"
+            early.body = "\(place.name)" + (note.map { ". \($0)" } ?? "")
+            early.sound = .default
+            let soonParts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: soon)
+            try? await center.add(UNNotificationRequest(identifier: Self.soonRequestID, content: early,
+                                                        trigger: UNCalendarNotificationTrigger(dateMatching: soonParts, repeats: false)))
+        }
         plan = Plan(place: place, date: date, walking: walking)
         persist()
         return true
     }
 
     func cancel() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.requestID])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.requestID, Self.soonRequestID])
         plan = nil
         persist()
     }

@@ -32,6 +32,15 @@ final class SettingsStore {
     var navShowSpeed: Bool { didSet { defaults.set(navShowSpeed, forKey: "navShowSpeed") } }
     var navShowRadarButton: Bool { didSet { defaults.set(navShowRadarButton, forKey: "navShowRadarButton") } }
 
+    // Rota tercihleri (varsayılan kapalı).
+    var avoidTolls: Bool { didSet { defaults.set(avoidTolls, forKey: "avoidTolls") } }
+    var avoidHighways: Bool { didSet { defaults.set(avoidHighways, forKey: "avoidHighways") } }
+
+    /// 2 saatten uzun sürüşte mola önerisi.
+    var breakReminder: Bool { didSet { defaults.set(breakReminder, forKey: "breakReminder") } }
+    /// Gün batımından sonra koyu tema; kapalıysa telefonun ayarı geçerli.
+    var autoNightMode: Bool { didSet { defaults.set(autoNightMode, forKey: "autoNightMode") } }
+
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -49,6 +58,10 @@ final class SettingsStore {
         navShowFuel = UserDefaults.standard.object(forKey: "navShowFuel") as? Bool ?? false
         navShowSpeed = flag("navShowSpeed")
         navShowRadarButton = flag("navShowRadarButton")
+        avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
+        avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
+        breakReminder = flag("breakReminder")
+        autoNightMode = flag("autoNightMode")
     }
 
     func toggleFuelBrand(_ brand: String) {
