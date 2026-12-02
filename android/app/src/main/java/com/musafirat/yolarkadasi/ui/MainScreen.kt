@@ -1,5 +1,6 @@
 package com.musafirat.yolarkadasi.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Search
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
+import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.nav.Geo
 import com.musafirat.yolarkadasi.nav.NavigationManager
 import com.musafirat.yolarkadasi.net.PlaceSearch
@@ -64,6 +67,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.maplibre.android.maps.MapLibreMap
+
+private enum class Screen { Map, Menu, Offline, PickRegion }
 
 @Composable
 fun MainScreen() {
@@ -73,6 +79,11 @@ fun MainScreen() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Place?>(null) }
+    var screen by remember { mutableStateOf(Screen.Map) }
+    var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    BackHandler(enabled = screen != Screen.Map) {
+        screen = if (screen == Screen.Offline) Screen.Menu else if (screen == Screen.PickRegion) Screen.Offline else Screen.Map
+    }
 
     // Yönlendirme sürerken ekran kapanmasın.
     val view = LocalView.current
@@ -106,12 +117,23 @@ fun MainScreen() {
             followRequest = followRequest,
             bottomPaddingPx = bottomPanelPx,
             modifier = Modifier.fillMaxSize(),
+            onMap = { mapRef = it },
         )
+
+        if (screen == Screen.PickRegion) {
+            RegionPicker(
+                map = mapRef,
+                onDone = { screen = Screen.Offline },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+            return@Box
+        }
 
         if (nav.isNavigating) {
             ManeuverBanner(Modifier.align(Alignment.TopCenter))
         } else if (nav.route == null) {
-            SearchBox(onPick = { preview(it, walking = false) }, Modifier.align(Alignment.TopCenter))
+            SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
+                Modifier.align(Alignment.TopCenter))
         }
 
         Column(
@@ -139,11 +161,54 @@ fun MainScreen() {
                 )
             }
         }
+
+        when (screen) {
+            Screen.Menu -> MenuScreen(onBack = { screen = Screen.Map }, onOffline = { screen = Screen.Offline })
+            Screen.Offline -> OfflineScreen(onBack = { screen = Screen.Menu }, onAdd = { screen = Screen.PickRegion })
+            else -> Unit
+        }
+    }
+}
+
+/** Haritada görünen alanı çevrimdışı bölge olarak indirir. */
+@Composable
+private fun RegionPicker(map: MapLibreMap?, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    var name by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    Column(modifier.fillMaxWidth()) {
+        BottomCard {
+            Text("Haritayı kaydırıp yakınlaştırarak indirmek istediğin alanı ekrana sığdır.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Bölge adı (ör. İstanbul Avrupa)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onDone, colors = ButtonDefaults.outlinedButtonColors(),
+                    modifier = Modifier.weight(1f)) { Text("Vazgeç") }
+                Button(
+                    onClick = {
+                        val bounds = map?.projection?.visibleRegion?.latLngBounds ?: return@Button
+                        if (OfflineMaps.tileCount(bounds) > OfflineMaps.MAX_TILES) {
+                            message = "Alan çok büyük. Biraz yakınlaştır ya da şehir şehir indir."
+                        } else {
+                            OfflineMaps.download(name.ifBlank { "Bölge" }, bounds)
+                            onDone()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("İndir") }
+            }
+        }
     }
 }
 
 @Composable
-private fun SearchBox(onPick: (Place) -> Unit, modifier: Modifier = Modifier) {
+private fun SearchBox(onPick: (Place) -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
     val focus = LocalFocusManager.current
@@ -172,6 +237,7 @@ private fun SearchBox(onPick: (Place) -> Unit, modifier: Modifier = Modifier) {
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Temizle") }
+                    else IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, "Menü") }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),

@@ -47,7 +47,7 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 /** Ücretsiz, anahtarsız OpenStreetMap haritası (OpenFreeMap). */
-private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
 /**
  * MapLibre haritası. Konum, rota ve hedef Compose durumundan çizilir.
@@ -63,6 +63,7 @@ fun MapLayer(
     followRequest: Int,
     bottomPaddingPx: Int,
     modifier: Modifier = Modifier,
+    onMap: (MapLibreMap) -> Unit = {},
 ) {
     val context = LocalContext.current
     val mapView = remember { MapView(context).apply { onCreate(null) } }
@@ -97,6 +98,7 @@ fun MapLayer(
                 activateLocation(context, m, s)
                 map = m
                 style = s
+                onMap(m)
             }
         }
     }
