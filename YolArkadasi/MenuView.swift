@@ -7,6 +7,11 @@ struct MenuView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    NavigationLink("Yolculuk geçmişi") {
+                        HistoryView()
+                    }
+                }
                 Section("Ayarlar") {
                     NavigationLink("Akaryakıt markalarım") {
                         BrandPickerView(kind: .fuel)

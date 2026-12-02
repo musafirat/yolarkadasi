@@ -287,11 +287,22 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime))")
-                    .foregroundStyle(.secondary)
+                if nav.isNavigating, let eta = nav.eta {
+                    Text("Varış \(eta.formatted(date: .omitted, time: .shortened)) · \(formattedDistance(nav.remainingDistance))")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime))")
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             if nav.isNavigating {
+                if let shareText {
+                    ShareLink(item: shareText) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button {
                     searchWhileNavigating.toggle()
                 } label: {
@@ -312,6 +323,15 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
+    }
+
+    /// "Şuraya yaklaşık 14:35'te varıyorum" mesajı ve hedefin Apple Haritalar bağlantısı.
+    private var shareText: String? {
+        guard let destination = nav.destination, let eta = nav.eta else { return nil }
+        let time = eta.formatted(date: .omitted, time: .shortened)
+        let name = destination.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let link = "https://maps.apple.com/?ll=\(destination.latitude),\(destination.longitude)&q=\(name)"
+        return "\(destination.name) için yoldayım, tahmini varış \(time). \(link)"
     }
 
     // MARK: - Hız ve radar
