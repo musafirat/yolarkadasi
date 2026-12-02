@@ -48,6 +48,8 @@ import org.maplibre.geojson.Point
 
 /** Ücretsiz, anahtarsız OpenStreetMap haritası (OpenFreeMap). */
 const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+/** Gece için koyu harita. Yüklenemezse (ör. internetsiz) gündüz haritasına dönülür. */
+const val DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
 
 /**
  * MapLibre haritası. Konum, rota ve hedef Compose durumundan çizilir.
@@ -61,6 +63,7 @@ fun MapLayer(
     destination: Place?,
     parkedCar: Pair<Double, Double>?,
     isNavigating: Boolean,
+    dark: Boolean,
     followRequest: Int,
     bottomPaddingPx: Int,
     modifier: Modifier = Modifier,
@@ -90,15 +93,26 @@ fun MapLayer(
         }
     }
 
+    var baseMap by remember { mutableStateOf<MapLibreMap?>(null) }
     LaunchedEffect(mapView) {
         mapView.getMapAsync { m ->
             m.uiSettings.isCompassEnabled = true
             m.uiSettings.setAttributionMargins(16, 0, 0, 16)
-            m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
-                addRouteLayers(s)
-                activateLocation(context, m, s)
+            baseMap = m
+        }
+        mapView.addOnDidFailLoadingMapListener {
+            val m = baseMap ?: return@addOnDidFailLoadingMapListener
+            if (m.style?.uri != STYLE_URL) loadStyle(context, m, STYLE_URL, isNavigating) { s -> style = s }
+        }
+    }
+
+    // Gündüz / gece haritası; değişince katmanlar yeniden eklenir.
+    LaunchedEffect(baseMap, dark) {
+        val m = baseMap ?: return@LaunchedEffect
+        loadStyle(context, m, if (dark) DARK_STYLE_URL else STYLE_URL, isNavigating) { s ->
+            style = s
+            if (map == null) {
                 map = m
-                style = s
                 onMap(m)
             }
         }
@@ -153,6 +167,15 @@ fun MapLayer(
     }
 
     AndroidView(factory = { mapView }, modifier = modifier)
+}
+
+private fun loadStyle(context: Context, map: MapLibreMap, url: String, navigating: Boolean, done: (Style) -> Unit) {
+    map.setStyle(Style.Builder().fromUri(url)) { s ->
+        addRouteLayers(s)
+        activateLocation(context, map, s)
+        if (navigating) follow(map, true)
+        done(s)
+    }
 }
 
 private fun addRouteLayers(style: Style) {

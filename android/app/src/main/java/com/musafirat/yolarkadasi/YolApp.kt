@@ -10,6 +10,7 @@ import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.store.Trips
+import com.musafirat.yolarkadasi.store.Vehicles
 import com.musafirat.yolarkadasi.store.Settings
 import org.maplibre.android.MapLibre
 
@@ -24,6 +25,7 @@ class YolApp : Application() {
         Trips.init(this)
         SavedRoutes.init(this)
         Predictor.init(this)
+        Vehicles.init(this)
         NavigationManager.init(this)
         OfflineMaps.init(this)
     }
