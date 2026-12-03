@@ -35,3 +35,27 @@ test('geçersiz istekler reddedilir', () => withServer(async (base) => {
   assert.equal((await fetch(`${base}/r/ABCD/uye-aaaa`, { method: 'PUT', body: '{"lat":"x"}' })).status, 400);
   assert.equal((await fetch(`${base}/health`)).status, 200);
 }));
+
+test('ses: Piper servisine aktarır, kapalıysa 404', async () => {
+  const piper = http.createServer((req, res) => {
+    const metin = new URL(req.url, 'http://x').searchParams.get('metin');
+    res.writeHead(200, { 'Content-Type': 'audio/wav' });
+    res.end(`RIFF${metin}`);
+  }).listen(0);
+  await new Promise((r) => piper.once('listening', r));
+  try {
+    await withServer(async (base) => {
+      delete process.env.SES_URL;
+      assert.equal((await fetch(`${base}/ses?metin=a`)).status, 404);
+      process.env.SES_URL = `http://127.0.0.1:${piper.address().port}`;
+      const r = await fetch(`${base}/ses?metin=${encodeURIComponent('Sağa dönün.')}`);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get('content-type'), 'audio/wav');
+      assert.equal(await r.text(), 'RIFFSağa dönün.');
+      assert.equal((await fetch(`${base}/ses?metin=`)).status, 400);
+    });
+  } finally {
+    delete process.env.SES_URL;
+    piper.close();
+  }
+});

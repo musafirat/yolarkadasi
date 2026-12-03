@@ -46,6 +46,9 @@ object Settings {
     /** Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı. */
     val navShowFuel = Flag("navShowFuel", false)
 
+    /** Yönlendirmeyi kendi sunucundaki doğal sesle oku (server/README.md). */
+    val naturalVoice = Flag("naturalVoice", false)
+
     val defaultFuelBrands = listOf(
         "Opet", "Shell", "Petrol Ofisi", "BP", "TotalEnergies", "Aytemiz", "Lukoil",
         "Türkiye Petrolleri", "Alpet", "Kadoil", "Moil", "Sunpet", "GO",

@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.net.LiveShare
 import com.musafirat.yolarkadasi.store.Settings
+import androidx.compose.ui.text.input.KeyboardType
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
@@ -184,6 +186,15 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            SectionTitle("Sesli yönlendirme")
+            Toggle("Doğal ses (kendi sunucum)", Settings.naturalVoice)
+            if (Settings.naturalVoice.value) {
+                Field(LiveShare.serverUrl, "Sunucu adresi (https://…)", KeyboardType.Uri) { LiveShare.updateServer(it) }
+                Field(LiveShare.token, "Sunucu şifresi (TOKEN, varsa)", secret = true) { LiveShare.updateToken(it) }
+                Text("Cümleleri sunucundaki yapay zekâ sesi okur, okunanlar telefonda saklanır. Sunucuya ulaşılamazsa telefonun sesi okur. Adres Canlı konum ile ortak.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            }
             SectionTitle("Sürüş")
             Toggle("2 saatte bir mola öner", Settings.breakReminder)
             Toggle("Gün batımından sonra gece modu", Settings.autoNightMode)

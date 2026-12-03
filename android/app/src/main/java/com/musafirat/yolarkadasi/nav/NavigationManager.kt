@@ -195,6 +195,12 @@ object NavigationManager {
             ?: step.distance
         announcedApproach = distanceToManeuver < approachDistance
         speech.speak("$intro ${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}".trim())
+        // Adım geçişlerinde okunacak cümleler önceden belli; doğal ses açıksa şimdiden indirilir.
+        val steps = route.steps
+        val upcoming = (upcomingIndex until steps.size - 1).take(40).map {
+            "${Geo.spoken(steps[it].distance)} sonra ${spokenInstruction(steps[it + 1])}"
+        }
+        speech.prepare(upcoming + listOf("Hedefe ulaştınız.", "Rota yeniden hesaplanıyor."))
         NavigationService.refresh(context)
     }
 

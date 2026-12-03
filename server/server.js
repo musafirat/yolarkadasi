@@ -5,6 +5,7 @@
 // PUT    /r/:kod/:uye  → üyenin son konumunu yazar (JSON, en çok 4 KB)
 // GET    /r/:kod       → odadaki diğer üyelerin son konumları
 // DELETE /r/:kod/:uye  → paylaşımı bitirir
+// GET    /ses?metin=…  → doğal Türkçe ses (WAV), SES_URL'deki Piper servisinden
 // GET    /health       → "ok"
 //
 // TOKEN ortam değişkeni verilirse her istekte "Authorization: Bearer <TOKEN>" beklenir.
@@ -17,6 +18,7 @@ const STALE_MS = 7 * 24 * 60 * 60 * 1000; // 7 gün hiç güncellenmeyen üye si
 const MAX_ROOMS = 1000;
 const MAX_MEMBERS = 8;
 const MAX_BODY = 4096;
+const MAX_SPEECH = 300;
 
 const rooms = new Map(); // kod -> Map(uye -> { data, at })
 
@@ -47,6 +49,8 @@ function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') return send(res, 200, 'ok');
   if (TOKEN && req.headers.authorization !== `Bearer ${TOKEN}`) return send(res, 401, { error: 'yetkisiz' });
+
+  if (url.pathname === '/ses') return speech(url, res);
 
   const [, r, code, member, extra] = url.pathname.split('/');
   if (r !== 'r' || !CODE.test(code || '') || extra !== undefined) return send(res, 404, { error: 'yok' });
@@ -97,6 +101,22 @@ function handle(req, res) {
   }
 
   send(res, 405, { error: 'yöntem' });
+}
+
+async function speech(url, res) {
+  const SES_URL = process.env.SES_URL || ''; // ör. http://ses:5000 (docker compose --profile ses)
+  const text = (url.searchParams.get('metin') || '').trim();
+  if (!SES_URL) return send(res, 404, { error: 'ses kapalı' });
+  if (!text || text.length > MAX_SPEECH) return send(res, 400, { error: 'metin' });
+  try {
+    const r = await fetch(`${SES_URL}/?metin=${encodeURIComponent(text)}`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return send(res, 502, { error: 'ses' });
+    const body = Buffer.from(await r.arrayBuffer());
+    res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': body.length, 'Cache-Control': 'private, max-age=31536000' });
+    res.end(body);
+  } catch {
+    send(res, 502, { error: 'ses' });
+  }
 }
 
 if (require.main === module) {
