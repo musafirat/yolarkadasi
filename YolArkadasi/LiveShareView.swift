@@ -14,7 +14,7 @@ struct LiveShareView: View {
             Section {
                 Toggle("Canlı konum paylaşımı", isOn: $share.enabled)
             } footer: {
-                Text("Aynı kodu giren cihazlar birbirini haritada görür. Konumun yalnızca senin sunucuna gider, süre dolunca ya da durdurunca silinir.")
+                Text("Aynı kodu giren cihazlar birbirini haritada görür. Konumun yalnızca senin sunucuna gider, süre dolunca ya da durdurunca silinir. Uygulama kapalıyken de yaklaşık 500 m'de bir konum gider; bunun için konum iznini \"Her zaman\" yap.")
             }
             if share.enabled {
                 if let code = share.code {

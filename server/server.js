@@ -13,7 +13,7 @@ const http = require('http');
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.TOKEN || '';
-const STALE_MS = 15 * 60 * 1000; // 15 dk güncellenmeyen üye silinir
+const STALE_MS = 7 * 24 * 60 * 60 * 1000; // 7 gün hiç güncellenmeyen üye silinir
 const MAX_ROOMS = 1000;
 const MAX_MEMBERS = 8;
 const MAX_BODY = 4096;

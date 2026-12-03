@@ -1,7 +1,7 @@
 # Canlı konum aktarıcısı
 
 İki (en çok 8) cihazın aynı eşleşme koduyla birbirinin konumunu görmesini sağlayan küçük sunucu.
-Bağımlılığı yok, veriyi yalnızca bellekte tutar, 15 dakika güncellenmeyen ya da süresi dolan paylaşımı siler.
+Bağımlılığı yok, veriyi yalnızca bellekte tutar, 7 gün hiç güncellenmeyen ya da süresi dolan paylaşımı siler.
 
 ## Docker ile kurulum (HTTPS dahil)
 Gerekenler: Docker, sunucuya yönlenmiş bir alan adı (DNS A kaydı), açık 80 ve 443 portları.

@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         // Arka planda konum değişikliğiyle uyandırıldığımızda da park algılama çalışsın.
         ParkingDetector.shared.start()
+        // Canlı konum paylaşımı açıksa kaldığı yerden devam etsin.
+        _ = LiveShare.shared
         return true
     }
 

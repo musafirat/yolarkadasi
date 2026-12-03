@@ -60,7 +60,7 @@ fun LiveShareScreen(onBack: () -> Unit) {
                 Text("Canlı konum paylaşımı", Modifier.weight(1f))
                 Switch(checked = share.enabled, onCheckedChange = { share.updateEnabled(it) })
             }
-            Hint("Aynı kodu giren cihazlar birbirini haritada görür. Konumun yalnızca senin sunucuna gider, süre dolunca ya da durdurunca silinir.")
+            Hint("Aynı kodu giren cihazlar birbirini haritada görür. Konumun yalnızca senin sunucuna gider, süre dolunca ya da durdurunca silinir. Uygulama kapalıyken de birkaç dakikada bir konum gider.")
             if (share.enabled) {
                 val code = share.code
                 if (code != null) ActiveShare(code) else StartShare()
@@ -120,6 +120,15 @@ private fun ActiveShare(code: String) {
         }) { Text("Kodu gönder") }
     }
     Hint("Bitiş: " + (LiveShare.until?.let { clockText(it) } ?: "Ben durdurana kadar"))
+    if (!LiveShare.hasBackgroundPermission(context)) {
+        Text("Uygulama kapalıyken de görünmek için konum iznini \"Her zaman izin ver\" yap.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        TextButton(onClick = {
+            context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null)))
+        }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("İzni aç") }
+    }
     if (LiveShare.peers.isEmpty()) Hint("Karşı tarafın katılması bekleniyor…")
     LiveShare.peers.forEach { peer ->
         Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

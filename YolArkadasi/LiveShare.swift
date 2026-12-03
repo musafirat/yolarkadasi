@@ -1,12 +1,13 @@
 import CoreLocation
 import Foundation
 import Observation
+import UIKit
 
 /// Eşleşen cihazlarla canlı konum paylaşımı. Konum kullanıcının kendi sunucusu üzerinden gider
 /// (bkz. server/README.md). Ayarlardan açılmadıkça hiçbir şey gönderilmez.
 @MainActor
 @Observable
-final class LiveShare {
+final class LiveShare: NSObject, CLLocationManagerDelegate {
     static let shared = LiveShare()
 
     struct Peer: Codable, Identifiable, Equatable {
@@ -34,7 +35,7 @@ final class LiveShare {
 
     /// Paylaşım süreleri; nil = ben durdurana kadar.
     static let durations: [(title: String, seconds: TimeInterval?)] = [
-        ("1 saat", 3600), ("3 saat", 3 * 3600), ("8 saat", 8 * 3600), ("Ben durdurana kadar", nil)
+        ("Sürekli (ben durdurana kadar)", nil), ("1 saat", 3600), ("3 saat", 3 * 3600), ("8 saat", 8 * 3600)
     ]
 
     // Ayarlar
@@ -59,18 +60,21 @@ final class LiveShare {
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private let memberID: String
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// Uygulama kapalıyken de konum gitsin diye "önemli konum değişikliği" izlenir (~500 m'de bir, pil dostu).
+    @ObservationIgnored private let backgroundLocation = CLLocationManager()
 
-    private init() {
-        enabled = defaults.bool(forKey: "liveShareEnabled")
-        serverURL = defaults.string(forKey: "liveShareServer") ?? ""
-        token = defaults.string(forKey: "liveShareToken") ?? ""
-        name = defaults.string(forKey: "liveShareName") ?? ""
-        if let id = defaults.string(forKey: "liveShareMember") {
-            memberID = id
-        } else {
-            memberID = UUID().uuidString
-            defaults.set(memberID, forKey: "liveShareMember")
-        }
+    private override init() {
+        // super.init'ten önce self kullanılamaz; ayarlar doğrudan okunur.
+        let stored = UserDefaults.standard
+        enabled = stored.bool(forKey: "liveShareEnabled")
+        serverURL = stored.string(forKey: "liveShareServer") ?? ""
+        token = stored.string(forKey: "liveShareToken") ?? ""
+        name = stored.string(forKey: "liveShareName") ?? ""
+        let id = stored.string(forKey: "liveShareMember") ?? UUID().uuidString
+        stored.set(id, forKey: "liveShareMember")
+        memberID = id
+        super.init()
+        backgroundLocation.delegate = self
         // Uygulama kapanıp açılınca süresi dolmamış paylaşım devam etsin.
         if enabled, let saved = defaults.string(forKey: "liveShareCode") {
             let end = defaults.object(forKey: "liveShareUntil") as? Date
@@ -97,9 +101,37 @@ final class LiveShare {
         startLoop()
     }
 
+    /// Paylaşım açıkken arka plan izlemesi açık, kapalıyken kapalı.
+    private func watchInBackground(_ on: Bool) {
+        if on {
+            backgroundLocation.requestAlwaysAuthorization()
+            backgroundLocation.startMonitoringSignificantLocationChanges()
+        } else {
+            backgroundLocation.stopMonitoringSignificantLocationChanges()
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let last = locations.last else { return }
+        MainActor.assumeIsolated {
+            guard isActive, UIApplication.shared.applicationState != .active else { return }
+            if let until, until <= Date() {
+                stop()
+                return
+            }
+            // Uygulama arka planda ya da kapalıyken: sistemin verdiği kısa sürede yalnızca konumu gönder.
+            let task = UIApplication.shared.beginBackgroundTask()
+            Task {
+                await sync(location: last, fetchPeers: false)
+                UIApplication.shared.endBackgroundTask(task)
+            }
+        }
+    }
+
     func stop() {
         loop?.cancel()
         loop = nil
+        watchInBackground(false)
         if let request = request(method: "DELETE", member: true) {
             Task { _ = try? await URLSession.shared.data(for: request) }
         }
@@ -115,6 +147,7 @@ final class LiveShare {
     }
 
     private func startLoop() {
+        watchInBackground(true)
         loop?.cancel()
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -130,10 +163,10 @@ final class LiveShare {
         }
     }
 
-    private func sync() async {
+    private func sync(location override: CLLocation? = nil, fetchPeers: Bool = true) async {
         do {
             let nav = NavigationManager.shared
-            if let location = nav.location, var put = request(method: "PUT", member: true) {
+            if let location = override ?? nav.location ?? backgroundLocation.location, var put = request(method: "PUT", member: true) {
                 var body: [String: Any] = [
                     "lat": location.coordinate.latitude,
                     "lon": location.coordinate.longitude,
@@ -149,6 +182,7 @@ final class LiveShare {
                 put.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 try Self.check(try await URLSession.shared.data(for: put))
             }
+            guard fetchPeers else { return }
             guard let get = request(method: "GET", member: false) else {
                 lastError = "Sunucu adresi geçersiz. Menü > Canlı konum'dan düzelt."
                 return
