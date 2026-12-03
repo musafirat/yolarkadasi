@@ -268,5 +268,6 @@ private struct CarMapView: View {
                     .stroke(Color("BrandCyan"), lineWidth: 8)
             }
         }
+        .mapStyle(.standard(showsTraffic: SettingsStore.shared.showTraffic))
     }
 }

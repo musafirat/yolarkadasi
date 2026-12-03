@@ -64,6 +64,7 @@ struct ContentView: View {
                         .stroke(Color("BrandCyan"), lineWidth: 6)
                 }
             }
+            .mapStyle(.standard(showsTraffic: settings.showTraffic))
             .mapControls {
                 MapUserLocationButton()
                 MapCompass()

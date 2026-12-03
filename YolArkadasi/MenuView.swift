@@ -184,6 +184,7 @@ struct RoutePreferenceToggles: View {
     var body: some View {
         Toggle("Ücretli yollardan kaçın", isOn: $settings.avoidTolls)
         Toggle("Otoyollardan kaçın", isOn: $settings.avoidHighways)
+        Toggle("Haritada trafik", isOn: $settings.showTraffic)
     }
 }
 
