@@ -58,16 +58,16 @@ fun LiveShareScreen(onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Canlı konum paylaşımı", Modifier.weight(1f))
-                Switch(checked = share.enabled, onCheckedChange = { share.setEnabled(it) })
+                Switch(checked = share.enabled, onCheckedChange = { share.updateEnabled(it) })
             }
             Hint("Aynı kodu giren cihazlar birbirini haritada görür. Konumun yalnızca senin sunucuna gider, süre dolunca ya da durdurunca silinir.")
             if (share.enabled) {
                 val code = share.code
                 if (code != null) ActiveShare(code) else StartShare()
                 SectionTitle("Sunucu")
-                Field(share.name, "Adın (karşı tarafta görünür)") { share.setName(it) }
-                Field(share.serverUrl, "Sunucu adresi (https://…)", KeyboardType.Uri) { share.setServer(it) }
-                Field(share.token, "Sunucu şifresi (TOKEN, varsa)", KeyboardType.Password, secret = true) { share.setToken(it) }
+                Field(share.name, "Adın (karşı tarafta görünür)") { share.updateName(it) }
+                Field(share.serverUrl, "Sunucu adresi (https://…)", KeyboardType.Uri) { share.updateServer(it) }
+                Field(share.token, "Sunucu şifresi (TOKEN, varsa)", KeyboardType.Password, secret = true) { share.updateToken(it) }
                 Hint("Kurulum: depodaki server/README.md. Eşleşen iki cihaz aynı sunucuyu kullanmalı.")
             }
         }

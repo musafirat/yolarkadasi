@@ -88,15 +88,15 @@ object LiveShare {
         }
     }
 
-    fun setEnabled(value: Boolean) {
+    fun updateEnabled(value: Boolean) {
         enabled = value
         prefs.edit().putBoolean("enabled", value).apply()
         if (!value) stop()
     }
 
-    fun setServer(url: String) { serverUrl = url; prefs.edit().putString("server", url).apply() }
-    fun setToken(value: String) { token = value; prefs.edit().putString("token", value).apply() }
-    fun setName(value: String) { name = value; prefs.edit().putString("name", value).apply() }
+    fun updateServer(url: String) { serverUrl = url; prefs.edit().putString("server", url).apply() }
+    fun updateToken(value: String) { token = value; prefs.edit().putString("token", value).apply() }
+    fun updateName(value: String) { name = value; prefs.edit().putString("name", value).apply() }
 
     /** Yeni kod üretir (ya da verilen koda katılır) ve paylaşımı başlatır. */
     fun start(joining: String? = null, durationMs: Long?) {
