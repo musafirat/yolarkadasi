@@ -1,0 +1,15 @@
+# Kurulum: .env dosyasına ALAN_ADI ve TOKEN yaz, sonra `docker compose up -d`.
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    environment:
+      TOKEN: ${TOKEN}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${ALAN_ADI} --to relay:8080
+    volumes: [caddy_data:/data]
+volumes:
+  caddy_data:

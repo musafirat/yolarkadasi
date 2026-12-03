@@ -34,6 +34,7 @@ struct ContentView: View {
     @State private var showStopFavorites = false
     @State private var departures = DepartureScheduler.shared
     @State private var settings = SettingsStore.shared
+    @State private var liveShare = LiveShare.shared
     /// "Ev ekle" / "İş ekle"ye dokunulunca: sıradaki seçilen yer bu adrese kaydedilir.
     @State private var settingSlot: String?
     @FocusState private var searchFocused: Bool
@@ -45,6 +46,10 @@ struct ContentView: View {
                 UserAnnotation()
                 ForEach(nav.stops) { stop in
                     Marker(stop.name, coordinate: stop.coordinate)
+                }
+                ForEach(liveShare.peers) { peer in
+                    Marker(peer.mapLabel, systemImage: "person.fill", coordinate: peer.coordinate)
+                        .tint(.green)
                 }
                 if let car = parking.parkedCar {
                     Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
@@ -507,6 +512,19 @@ struct ContentView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Color("BrandBronze"))
+                }
+                // Eşleşen cihazlar: dokununca harita onlara gider.
+                ForEach(liveShare.peers) { peer in
+                    Button {
+                        withAnimation {
+                            position = .region(MKCoordinateRegion(center: peer.coordinate,
+                                                                  latitudinalMeters: 1500, longitudinalMeters: 1500))
+                        }
+                    } label: {
+                        Label(peer.displayName, systemImage: "person.fill").lineLimit(1)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
                 }
                 favoriteChip("Ev", systemImage: "house.fill", place: favorites.home)
                 favoriteChip("İş", systemImage: "briefcase.fill", place: favorites.work)

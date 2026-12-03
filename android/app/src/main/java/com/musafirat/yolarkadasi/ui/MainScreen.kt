@@ -86,6 +86,7 @@ import com.musafirat.yolarkadasi.store.Vehicles
 import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.QuickActions
+import com.musafirat.yolarkadasi.net.LiveShare
 import android.widget.Toast
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -108,7 +109,7 @@ import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
 
-private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles, Outing }
+private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles, Outing, LiveShare }
 
 @Composable
 fun MainScreen() {
@@ -140,7 +141,7 @@ fun MainScreen() {
     }
     BackHandler(enabled = screen != Screen.Map) {
         screen = when (screen) {
-            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes, Screen.Vehicles, Screen.Outing -> Screen.Menu
+            Screen.Offline, Screen.Favorites, Screen.Settings, Screen.History, Screen.SavedRoutes, Screen.Vehicles, Screen.Outing, Screen.LiveShare -> Screen.Menu
             Screen.PickRegion -> Screen.Offline
             else -> Screen.Map
         }
@@ -216,6 +217,7 @@ fun MainScreen() {
             alternatives = nav.alternatives,
             destination = nav.destination,
             parkedCar = ParkingStore.parkedCar?.let { it.latitude to it.longitude },
+            peers = LiveShare.peers.map { it.latitude to it.longitude },
             isNavigating = nav.isNavigating,
             dark = isNight(),
             followRequest = followRequest,
@@ -272,6 +274,13 @@ fun MainScreen() {
                     }
                 }
             }
+            PeerChips(onPeer = { peer ->
+                mapRef?.let { m ->
+                    m.locationComponent.cameraMode = org.maplibre.android.location.modes.CameraMode.NONE
+                    m.easeCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                        org.maplibre.android.geometry.LatLng(peer.latitude, peer.longitude), 15.0), 600)
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
             SmallFloatingActionButton(
                 onClick = { followRequest++ },
                 modifier = Modifier.padding(end = 16.dp, bottom = 12.dp),
@@ -341,11 +350,13 @@ fun MainScreen() {
                 onVehicles = { screen = Screen.Vehicles },
                 onOuting = { screen = Screen.Outing },
                 onSavedRoutes = { screen = Screen.SavedRoutes },
+                onLiveShare = { screen = Screen.LiveShare },
                 onParkHere = {
                     nav.location?.let { ParkingDetector.park(context, it.latitude, it.longitude); showCar = true }
                     screen = Screen.Map
                 },
             )
+            Screen.LiveShare -> LiveShareScreen(onBack = { screen = Screen.Menu })
             Screen.Favorites -> FavoritesScreen(onBack = { screen = Screen.Menu })
             Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu })
             Screen.History -> HistoryScreen(onBack = { screen = Screen.Menu })

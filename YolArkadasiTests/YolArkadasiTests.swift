@@ -202,3 +202,24 @@ struct FavoriteMatchTests {
         #expect(!FavoritesStore.matches("Ev", query: "  "))
     }
 }
+
+@MainActor
+struct LiveShareTests {
+    @Test func codeIsSixUnambiguousCharacters() {
+        let code = LiveShare.makeCode()
+        #expect(code.count == 6)
+        #expect(!code.contains { "01OI".contains($0) })
+    }
+
+    @Test func joinCodeIsNormalized() {
+        #expect(LiveShare.normalize(" ab-c 12i ") == "ABC12I")
+    }
+
+    @Test func peerDecodesFromServer() throws {
+        let json = #"{"members":[{"id":"x1","name":"Ali","lat":41.0,"lon":29.0,"eta":1800000000,"at":1799999000000}]}"#
+        struct Reply: Decodable { var members: [LiveShare.Peer] }
+        let peer = try #require(try JSONDecoder().decode(Reply.self, from: Data(json.utf8)).members.first)
+        #expect(peer.displayName == "Ali")
+        #expect(peer.etaDate == Date(timeIntervalSince1970: 1_800_000_000))
+    }
+}

@@ -62,6 +62,7 @@ fun MapLayer(
     alternatives: List<NavRoute>,
     destination: Place?,
     parkedCar: Pair<Double, Double>?,
+    peers: List<Pair<Double, Double>>,
     isNavigating: Boolean,
     dark: Boolean,
     followRequest: Int,
@@ -145,6 +146,14 @@ fun MapLayer(
         )
     }
 
+    // Canlı konumda eşleşen cihazlar.
+    LaunchedEffect(style, peers) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("peers")?.setGeoJson(
+            FeatureCollection.fromFeatures(peers.map { Feature.fromGeometry(Point.fromLngLat(it.second, it.first)) })
+        )
+    }
+
     // Önizlemede tüm rotayı göster.
     LaunchedEffect(map, route, isNavigating, bottomPaddingPx) {
         val m = map ?: return@LaunchedEffect
@@ -183,6 +192,7 @@ internal fun addRouteLayers(style: Style) {
     style.addSource(GeoJsonSource("route"))
     style.addSource(GeoJsonSource("destination"))
     style.addSource(GeoJsonSource("parked"))
+    style.addSource(GeoJsonSource("peers"))
     style.addLayer(
         LineLayer("alternatives-line", "alternatives").withProperties(
             lineColor(android.graphics.Color.parseColor("#9AA9B5")),
@@ -213,6 +223,14 @@ internal fun addRouteLayers(style: Style) {
             circleColor(Brand.Bronze.toArgb()),
             circleStrokeColor(Brand.Navy.toArgb()),
             circleStrokeWidth(4f),
+        )
+    )
+    style.addLayer(
+        CircleLayer("peers-dot", "peers").withProperties(
+            circleRadius(10f),
+            circleColor(android.graphics.Color.parseColor("#2E7D32")),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
         )
     )
     style.addLayer(
