@@ -35,7 +35,10 @@ object Router {
             }
             if (alternates > 0 && points.size == 2) put("alternates", alternates)
         }
-        val json = Http.getJson("$SERVER?json=" + URLEncoder.encode(request.toString(), "UTF-8"))
+        val query = "?json=" + URLEncoder.encode(request.toString(), "UTF-8")
+        // Kendi sunucum açıksa önce o; ulaşılamazsa genel sunucu.
+        val json = OwnServer.base?.let { runCatching { Http.getJson("$it/valhalla/route$query") }.getOrNull() }
+            ?: Http.getJson("$SERVER$query")
         val routes = mutableListOf(parseTrip(json.getJSONObject("trip"), walking))
         json.optJSONArray("alternates")?.let { list ->
             for (i in 0 until list.length()) routes += parseTrip(list.getJSONObject(i).getJSONObject("trip"), walking)

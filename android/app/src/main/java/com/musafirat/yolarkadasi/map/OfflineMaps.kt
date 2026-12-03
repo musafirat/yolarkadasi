@@ -6,7 +6,7 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.musafirat.yolarkadasi.ui.STYLE_URL
+import com.musafirat.yolarkadasi.ui.lightStyleUrl
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineManager
@@ -102,7 +102,7 @@ object OfflineMaps {
 
     fun download(name: String, bounds: LatLngBounds) {
         val definition = OfflineTilePyramidRegionDefinition(
-            STYLE_URL, bounds, 0.0, MAX_ZOOM, context.resources.displayMetrics.density,
+            lightStyleUrl(), bounds, 0.0, MAX_ZOOM, context.resources.displayMetrics.density,
         )
         manager.createOfflineRegion(definition, metadata(name, System.currentTimeMillis()),
             object : OfflineManager.CreateOfflineRegionCallback {

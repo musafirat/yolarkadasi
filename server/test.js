@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
-const { handle, rooms } = require('./server');
+const { handle, rooms, styleCache } = require('./server');
 
 async function withServer(fn) {
   const srv = http.createServer(handle).listen(0);
@@ -34,4 +34,18 @@ test('geçersiz istekler reddedilir', () => withServer(async (base) => {
   assert.equal((await fetch(`${base}/r/abc/uye-aaaa`, { method: 'PUT', body: '{}' })).status, 404);
   assert.equal((await fetch(`${base}/r/ABCD/uye-aaaa`, { method: 'PUT', body: '{"lat":"x"}' })).status, 400);
   assert.equal((await fetch(`${base}/health`)).status, 200);
+}));
+
+test('harita stili kendi karolarımızı gösterir, şifre istemez', () => withServer(async (base) => {
+  styleCache.set('liberty', { at: Date.now(), json: {
+    version: 8,
+    sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    layers: [],
+  } });
+  const r = await fetch(`${base}/stil/liberty`, { headers: { 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'harita.ornek.com' } });
+  assert.equal(r.status, 200);
+  const style = await r.json();
+  assert.deepEqual(style.sources.openmaptiles.tiles, ['https://harita.ornek.com/tiles/turkiye/{z}/{x}/{y}']);
+  assert.equal((await fetch(`${base}/stil/yok`)).status, 404);
+  styleCache.clear();
 }));

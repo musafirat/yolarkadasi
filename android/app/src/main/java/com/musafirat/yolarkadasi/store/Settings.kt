@@ -38,6 +38,8 @@ object Settings {
     val showWeekendTourButton = Flag("showWeekendTourButton", true)
     /** Gün batımından sonra koyu harita ve tema; kapalıysa telefonun ayarı geçerli. */
     val autoNightMode = Flag("autoNightMode", true)
+    /** Harita, arama ve rota için kendi sunucum (Canlı konumdaki adres). Kapalıysa ücretsiz genel servisler. */
+    val ownMapServer = Flag("ownMapServer", false)
     val parkingAsked = Flag("parkingAsked", false)
 
     // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).
