@@ -41,6 +41,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -184,6 +189,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            SectionTitle("Kendi sunucum")
+            OwnServerSettings()
             SectionTitle("Sürüş")
             Toggle("2 saatte bir mola öner", Settings.breakReminder)
             Toggle("Gün batımından sonra gece modu", Settings.autoNightMode)
@@ -200,6 +207,25 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Gezi modunda akşam yemeği önerileri", Settings.suggestDinner)
             Toggle("Hafta sonu haritada Gezi düğmesi", Settings.showWeekendTourButton)
         }
+    }
+}
+
+@Composable
+private fun OwnServerSettings() {
+    val share = com.musafirat.yolarkadasi.net.LiveShare
+    var url by remember { mutableStateOf(share.serverUrl) }
+    Toggle("Harita, arama ve rota için kullan", Settings.ownMapServer)
+    if (Settings.ownMapServer.value) {
+        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true,
+                label = { Text("Sunucu adresi (https://…)") }, modifier = Modifier.weight(1f))
+            TextButton(onClick = { share.updateServer(url.trim()) }, enabled = url.trim() != share.serverUrl) {
+                Text("Kaydet")
+            }
+        }
+        Text("Canlı konum ile aynı adres. Sunucuya ulaşılamazsa genel servisler kullanılır. Kurulum: server/README.md",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
 }
 

@@ -17,6 +17,39 @@ Caddy sertifikayı Let's Encrypt'ten kendisi alır ve yeniler.
 
 Uygulamada: Menü > Ayarlar > Canlı konum bölümüne `https://ALAN_ADI` adresini ve aynı TOKEN'ı yaz.
 
+## Harita sunucusu (isteğe bağlı)
+Android uygulaması harita karolarını, yer aramayı ve rotayı da bu sunucudan alabilir. Böylece genel
+servislerin sınırlarına takılmazsın. Yalnızca **Türkiye** verisi kurulur; yurt dışında harita boş görünür.
+
+**Sunucu gereksinimi:** en az 4 GB RAM (8 GB rahat), 2+ çekirdek, ~30 GB boş disk.
+Kurulum ve aylık güncellemede rota verisi baştan kurulurken bellek en çok kullanılır.
+RAM 4 GB ise `.env` içinde `VALHALLA_IS_PARCACIGI=1` ve `PLANETILER_BELLEK=2g` yap, 2 GB takas (swap) aç.
+
+| Yol | Servis | Ne yapar |
+| --- | --- | --- |
+| `/tiles/` | martin | Harita karoları (OpenMapTiles, planetiler ile üretilir) |
+| `/stil/liberty`, `/stil/dark` | relay | Gündüz/gece harita stili, karoları buradan alır |
+| `/photon/` | photon | Yer arama (Türkiye dizini, 30 günde bir kendini yeniler) |
+| `/valhalla/` | valhalla | Rota (Türkçe talimat) |
+
+```sh
+cd server
+./guncelle.sh                          # ilk kurulum: karolar + rota verisi (toplam ~1 saat)
+docker compose --profile harita up -d
+curl "https://ALAN_ADI/photon/api?q=Kadıköy&limit=1"
+```
+İlk açılışta arama dizini ve rota verisi arka planda iner/kurulur; bitene kadar uygulama genel servisleri kullanır.
+
+**Aylık yenileme:** `crontab -e` ile ayda bir `guncelle.sh` çalıştır:
+```
+0 4 1 * * /TAM/YOL/server/guncelle.sh >> /var/log/yolarkadasi-harita.log 2>&1
+```
+Telefondaki çevrimdışı bölgeler zaten 30 günde bir Wi-Fi'de yenilenir, böylece güncel veriyi çeker.
+
+Uygulamada (Android): Menü > Ayarlar > Kendi sunucum > "Harita, arama ve rota için kullan" aç ve adresi yaz.
+Sunucuya ulaşılamazsa uygulama arama ve rotada kendiliğinden genel servislere döner.
+Harita stilindeki yazı tipi ve simgeler OpenFreeMap'ten gelir (sabit dosyalar).
+
 ## Docker'sız
 Node 18+ yeterli: `TOKEN=... PORT=8080 node server.js`. iPhone düz `http` adresine bağlanmaz,
 önüne HTTPS veren bir ters vekil (Caddy, nginx) koy.

@@ -6,6 +6,7 @@
 // GET    /r/:kod       → odadaki diğer üyelerin son konumları
 // DELETE /r/:kod/:uye  → paylaşımı bitirir
 // GET    /health       → "ok"
+// GET    /stil/:ad     → OpenFreeMap stili (liberty, dark…), karoları bu sunucudaki /tiles'tan alacak şekilde
 //
 // TOKEN ortam değişkeni verilirse her istekte "Authorization: Bearer <TOKEN>" beklenir.
 
@@ -19,6 +20,50 @@ const MAX_MEMBERS = 8;
 const MAX_BODY = 4096;
 
 const rooms = new Map(); // kod -> Map(uye -> { data, at })
+
+// Harita stili: OpenFreeMap'ten bir kez alınır, vektör kaynağı kendi karolarımıza çevrilir.
+// Yazı tipi ve simgeler OpenFreeMap'te kalır (sabit dosyalar, değişmez).
+const STYLES = new Set(['liberty', 'bright', 'positron', 'dark', 'fiord']);
+const STYLE_TTL_MS = 24 * 60 * 60 * 1000;
+const styleCache = new Map(); // ad -> { json, at }
+
+async function baseStyle(name) {
+  const hit = styleCache.get(name);
+  if (hit && Date.now() - hit.at < STYLE_TTL_MS) return hit.json;
+  const r = await fetch(`https://tiles.openfreemap.org/styles/${name}`);
+  if (!r.ok) throw new Error(`stil ${r.status}`);
+  const json = await r.json();
+  styleCache.set(name, { json, at: Date.now() });
+  return json;
+}
+
+function localStyle(style, origin) {
+  const out = JSON.parse(JSON.stringify(style));
+  const src = out.sources && out.sources.openmaptiles;
+  if (src) {
+    out.sources.openmaptiles = {
+      type: 'vector',
+      tiles: [`${origin}/tiles/turkiye/{z}/{x}/{y}`],
+      minzoom: 0,
+      maxzoom: 14,
+      attribution: src.attribution || '© OpenMapTiles © OpenStreetMap contributors',
+    };
+  }
+  return out;
+}
+
+async function serveStyle(req, res, name) {
+  if (!STYLES.has(name)) return send(res, 404, { error: 'stil yok' });
+  try {
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    const proto = (req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+    const style = localStyle(await baseStyle(name), `${proto}://${host}`);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' });
+    res.end(JSON.stringify(style));
+  } catch (e) {
+    send(res, 502, { error: String(e.message || e) });
+  }
+}
 
 const CODE = /^[A-Z0-9]{4,16}$/;
 const MEMBER = /^[A-Za-z0-9-]{4,64}$/;
@@ -46,6 +91,9 @@ setInterval(prune, 60 * 1000).unref();
 function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') return send(res, 200, 'ok');
+  // Harita stili şifresiz: MapLibre isteğe başlık ekleyemez, içinde kişisel veri yok.
+  const style = url.pathname.match(/^\/stil\/([a-z]+)$/);
+  if (style && req.method === 'GET') return serveStyle(req, res, style[1]);
   if (TOKEN && req.headers.authorization !== `Bearer ${TOKEN}`) return send(res, 401, { error: 'yetkisiz' });
 
   const [, r, code, member, extra] = url.pathname.split('/');
@@ -102,4 +150,4 @@ function handle(req, res) {
 if (require.main === module) {
   http.createServer(handle).listen(PORT, () => console.log(`Yol Arkadaşı aktarıcı :${PORT}`));
 }
-module.exports = { handle, rooms, prune };
+module.exports = { handle, rooms, prune, localStyle, styleCache };

@@ -45,11 +45,16 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import com.musafirat.yolarkadasi.net.OwnServer
 
 /** Ücretsiz, anahtarsız OpenStreetMap haritası (OpenFreeMap). */
 const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 /** Gece için koyu harita. Yüklenemezse (ör. internetsiz) gündüz haritasına dönülür. */
 const val DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+
+/** Kendi sunucum açıksa oradaki harita (server/README.md), değilse OpenFreeMap. */
+fun lightStyleUrl() = OwnServer.base?.let { "$it/stil/liberty" } ?: STYLE_URL
+fun darkStyleUrl() = OwnServer.base?.let { "$it/stil/dark" } ?: DARK_STYLE_URL
 
 /**
  * MapLibre haritası. Konum, rota ve hedef Compose durumundan çizilir.
@@ -108,9 +113,10 @@ fun MapLayer(
     }
 
     // Gündüz / gece haritası; değişince katmanlar yeniden eklenir.
-    LaunchedEffect(baseMap, dark) {
+    val styleUrl = if (dark) darkStyleUrl() else lightStyleUrl()
+    LaunchedEffect(baseMap, styleUrl) {
         val m = baseMap ?: return@LaunchedEffect
-        loadStyle(context, m, if (dark) DARK_STYLE_URL else STYLE_URL, isNavigating) { s ->
+        loadStyle(context, m, styleUrl, isNavigating) { s ->
             style = s
             if (map == null) {
                 map = m

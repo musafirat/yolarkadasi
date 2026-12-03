@@ -1,0 +1,17 @@
+{$ALAN_ADI} {
+	encode gzip
+	# Harita sunucusu (docker compose --profile harita); kapalıysa bu yollar 502 döner.
+	handle_path /valhalla/* {
+		reverse_proxy valhalla:8002
+	}
+	handle_path /photon/* {
+		reverse_proxy photon:2322
+	}
+	handle_path /tiles/* {
+		reverse_proxy martin:3000
+	}
+	# Canlı konum ve harita stili
+	handle {
+		reverse_proxy relay:8080
+	}
+}
