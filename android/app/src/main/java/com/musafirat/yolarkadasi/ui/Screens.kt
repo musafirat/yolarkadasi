@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
@@ -95,11 +96,16 @@ fun MenuScreen(
     onSavedRoutes: () -> Unit,
     onVehicles: () -> Unit,
     onOuting: () -> Unit,
+    onLiveShare: () -> Unit,
 ) {
     Page("Menü", onBack) {
         MenuRow(Icons.Filled.Explore, "Gezi modu", "Havaya göre yakın çevrede gezi, kahvaltı, akşam yemeği", onOuting)
         HorizontalDivider()
         MenuRow(Icons.Filled.Star, "Sık kullanılanlar", "Ev, iş, kayıtlı yerler ve son gidilenler", onFavorites)
+        HorizontalDivider()
+        MenuRow(Icons.Filled.Person, "Canlı konum",
+            if (com.musafirat.yolarkadasi.net.LiveShare.isActive) "Açık · kod ${com.musafirat.yolarkadasi.net.LiveShare.code}"
+            else "Eşleşen cihazla birbirinizi haritada görün", onLiveShare)
         HorizontalDivider()
         MenuRow(Icons.Filled.DirectionsCar, "Araçlarım ve yakıt", "Yakıt tahmini, dolum, bakım hatırlatması", onVehicles)
         HorizontalDivider()

@@ -74,6 +74,10 @@
             android:name=".parking.ParkingReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".net.LiveShareReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

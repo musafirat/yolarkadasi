@@ -35,6 +35,11 @@ struct MenuView: View {
                             }
                         }
                     }
+                    NavigationLink {
+                        LiveShareView()
+                    } label: {
+                        LabeledContent("Canlı konum", value: LiveShare.shared.isActive ? "Açık" : "")
+                    }
                     NavigationLink("Sık kullanılanlar") {
                         FavoritesView { place in
                             dismiss()
