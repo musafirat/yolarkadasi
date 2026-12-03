@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.musafirat.yolarkadasi.nav.NavigationManager
+import com.musafirat.yolarkadasi.net.Backup
 import com.musafirat.yolarkadasi.ui.MainScreen
 import com.musafirat.yolarkadasi.ui.YolTheme
 
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
         NavigationManager.setAppVisible(true)
         ParkingDetector.start(this)
         QuickActions.updateShortcuts(this)
+        Backup.syncSoon()
     }
 
     override fun onStop() {

@@ -50,6 +50,13 @@ Uygulamada (Android): Menü > Ayarlar > Kendi sunucum > "Harita, arama ve rota i
 Sunucuya ulaşılamazsa uygulama arama ve rotada kendiliğinden genel servislere döner.
 Harita stilindeki yazı tipi ve simgeler OpenFreeMap'ten gelir (sabit dosyalar).
 
+## Yedekleme ve eşitleme
+Sık kullanılanlar, yolculuk geçmişi, araçlar ve dolum kaydı `/yedek/<kod>` altında, `yedek` Docker biriminde
+dosya olarak saklanır (TOKEN gerekir). Uygulamada: iPhone'da Menü > Yedekleme ve eşitleme,
+Android'de Ayarlar > Kendi sunucum > "Yedekle ve eşitle". Bir cihazda kod oluştur, diğerinde "Bu koda bağlan".
+İlk bağlanışta iki cihazdaki kayıtlar birleşir; sonra her bölümde en son değiştiren cihaz kazanır.
+Yedeği ayrıca saklamak için: `docker compose cp relay:/data/yedek ./yedek-kopya`.
+
 ## Docker'sız
 Node 18+ yeterli: `TOKEN=... PORT=8080 node server.js`. iPhone düz `http` adresine bağlanmaz,
 önüne HTTPS veren bir ters vekil (Caddy, nginx) koy.

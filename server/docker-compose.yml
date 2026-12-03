@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     environment:
       TOKEN: ${TOKEN}
+    volumes: [yedek:/data/yedek]
   caddy:
     image: caddy:2
     restart: unless-stopped
@@ -53,3 +54,4 @@ services:
     volumes: [./veri/karolar:/data]
 volumes:
   caddy_data:
+  yedek:

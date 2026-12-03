@@ -14,6 +14,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.musafirat.yolarkadasi.R
+import com.musafirat.yolarkadasi.net.Backup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -31,7 +32,8 @@ enum class FuelType(val title: String, val unit: String, val defaultPrice: Doubl
 }
 
 data class Vehicle(
-    val id: Long,
+    /** iPhone ile ortak yedek için metin (eski kayıtlarda sayı). */
+    val id: String,
     val name: String,
     val fuel: FuelType,
     /** 100 km'de L ya da kWh. Dolum kayıtlarından ölçülünce kendiliğinden güncellenir. */
@@ -50,7 +52,7 @@ data class Vehicle(
 /** Bir yakıt / şarj dolumu. */
 data class FuelEntry(
     val date: Long,
-    val vehicleId: Long,
+    val vehicleId: String,
     val amount: Double,
     val cost: Double,
     val odometer: Double?,
@@ -66,7 +68,7 @@ data class FuelEstimate(val amount: Double, val unit: String, val cost: Double) 
 object Vehicles {
     var vehicles by mutableStateOf<List<Vehicle>>(emptyList())
         private set
-    var selectedId by mutableStateOf<Long?>(null)
+    var selectedId by mutableStateOf<String?>(null)
         private set
     var fuelLog by mutableStateOf<List<FuelEntry>>(emptyList())
         private set
@@ -81,14 +83,12 @@ object Vehicles {
         this.context = context.applicationContext
         prefs = context.getSharedPreferences("vehicles", Context.MODE_PRIVATE)
         vehicles = JSONArray(prefs.getString("vehicles", "[]")).objects().map { vehicleOf(it) }
-        fuelLog = JSONArray(prefs.getString("fuelLog", "[]")).objects().map {
-            FuelEntry(it.getLong("date"), it.getLong("vehicleId"), it.getDouble("amount"), it.getDouble("cost"),
-                it.optNullableDouble("odometer"), it.getBoolean("fullTank"))
-        }
+        fuelLog = JSONArray(prefs.getString("fuelLog", "[]")).objects().map { fuelEntryOf(it) }
         prices = JSONObject(prefs.getString("prices", "{}")).let { o ->
             FuelType.entries.filter { o.has(it.name) }.associateWith { o.getDouble(it.name) }
         }
-        selectedId = prefs.getLong("selected", -1).takeIf { it >= 0 }
+        selectedId = prefs.getString("selectedId", null)
+            ?: prefs.getLong("selected", -1).takeIf { it >= 0 }?.toString()
         // Muayene / sigorta / kasko hatırlatması: günde bir kez kontrol (telefon yeniden başlasa da sürer).
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "maintenance", ExistingPeriodicWorkPolicy.KEEP,
@@ -103,9 +103,17 @@ object Vehicles {
         prefs.edit().putString("prices", JSONObject(prices.mapKeys { it.key.name }).toString()).apply()
     }
 
-    fun select(id: Long) {
+    fun select(id: String) {
         selectedId = id
-        prefs.edit().putLong("selected", id).apply()
+        prefs.edit().putString("selectedId", id).apply()
+    }
+
+    /** Yedekten gelen araçlar ve dolum kaydı (değişiklik sayılmaz). */
+    fun replaceAll(vehicles: List<Vehicle>, fuelLog: List<FuelEntry>) {
+        this.vehicles = vehicles
+        this.fuelLog = fuelLog.sortedByDescending { it.date }
+        writeVehicles()
+        writeFuelLog()
     }
 
     fun save(vehicle: Vehicle) {
@@ -144,14 +152,15 @@ object Vehicles {
         if (odometer != null) v = checkKm(v.copy(odometer = odometer))
         measuredConsumption(v.id)?.let { v = v.copy(consumption = (it * 10).roundToInt() / 10.0) }
         update(v)
-        prefs.edit().putString("fuelLog", JSONArray(fuelLog.take(300).map {
-            JSONObject().put("date", it.date).put("vehicleId", it.vehicleId).put("amount", it.amount)
-                .put("cost", it.cost).put("odometer", it.odometer ?: JSONObject.NULL).put("fullTank", it.fullTank)
-        }).toString()).apply()
+        writeFuelLog()
+    }
+
+    private fun writeFuelLog() {
+        prefs.edit().putString("fuelLog", JSONArray(fuelLog.take(300).map { jsonOf(it) }).toString()).apply()
     }
 
     /** Son iki "depo full" dolum arasında: harcanan yakıt / gidilen km × 100. */
-    fun measuredConsumption(vehicleId: Long): Double? {
+    fun measuredConsumption(vehicleId: String): Double? {
         val entries = fuelLog.filter { it.vehicleId == vehicleId && it.odometer != null }.sortedBy { it.odometer }
         val full = entries.indices.filter { entries[it].fullTank }
         if (full.size < 2) return null
@@ -188,6 +197,11 @@ object Vehicles {
     }
 
     private fun persist() {
+        writeVehicles()
+        Backup.changed(Backup.Section.Vehicles)
+    }
+
+    private fun writeVehicles() {
         prefs.edit().putString("vehicles", JSONArray(vehicles.map { jsonOf(it) }).toString()).apply()
     }
 
@@ -231,15 +245,24 @@ object Vehicles {
         }
     }
 
-    private fun jsonOf(v: Vehicle) = JSONObject().put("id", v.id).put("name", v.name).put("fuel", v.fuel.name)
+    fun jsonOf(e: FuelEntry): JSONObject = JSONObject().put("date", e.date).put("vehicleId", e.vehicleId)
+        .put("amount", e.amount).put("cost", e.cost).put("odometer", e.odometer ?: JSONObject.NULL)
+        .put("fullTank", e.fullTank)
+
+    fun fuelEntryOf(o: JSONObject) = FuelEntry(o.getLong("date"), o.get("vehicleId").toString(), o.getDouble("amount"),
+        o.getDouble("cost"), o.optNullableDouble("odometer"), o.optBoolean("fullTank"))
+
+    fun jsonOf(v: Vehicle): JSONObject = JSONObject().put("id", v.id).put("name", v.name).put("fuel", v.fuel.name)
         .put("consumption", v.consumption).put("odometer", v.odometer ?: JSONObject.NULL)
         .put("inspection", v.inspection ?: JSONObject.NULL).put("insurance", v.insurance ?: JSONObject.NULL)
         .put("kasko", v.kasko ?: JSONObject.NULL).put("nextOilKm", v.nextOilKm ?: JSONObject.NULL)
         .put("nextTireKm", v.nextTireKm ?: JSONObject.NULL).put("warnedOilKm", v.warnedOilKm ?: JSONObject.NULL)
         .put("warnedTireKm", v.warnedTireKm ?: JSONObject.NULL)
 
-    private fun vehicleOf(o: JSONObject) = Vehicle(
-        o.getLong("id"), o.getString("name"), FuelType.valueOf(o.getString("fuel")), o.getDouble("consumption"),
+    fun vehicleOf(o: JSONObject) = Vehicle(
+        o.get("id").toString(), o.getString("name"),
+        FuelType.entries.firstOrNull { it.name.equals(o.getString("fuel"), ignoreCase = true) } ?: FuelType.Gasoline,
+        o.getDouble("consumption"),
         o.optNullableDouble("odometer"), o.optNullableLong("inspection"), o.optNullableLong("insurance"),
         o.optNullableLong("kasko"), o.optNullableDouble("nextOilKm"), o.optNullableDouble("nextTireKm"),
         o.optNullableDouble("warnedOilKm"), o.optNullableDouble("warnedTireKm"),

@@ -2,6 +2,7 @@ package com.musafirat.yolarkadasi
 
 import android.app.Application
 import com.musafirat.yolarkadasi.map.OfflineMaps
+import com.musafirat.yolarkadasi.net.Backup
 import com.musafirat.yolarkadasi.net.LiveShare
 import com.musafirat.yolarkadasi.nav.DepartureScheduler
 import com.musafirat.yolarkadasi.nav.NavigationManager
@@ -32,5 +33,6 @@ class YolApp : Application() {
         NavigationManager.init(this)
         OfflineMaps.init(this)
         LiveShare.init(this)
+        Backup.init(this)
     }
 }

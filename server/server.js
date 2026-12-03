@@ -6,11 +6,13 @@
 // GET    /r/:kod       → odadaki diğer üyelerin son konumları
 // DELETE /r/:kod/:uye  → paylaşımı bitirir
 // GET    /health       → "ok"
+// GET/PUT /yedek/:kod   → yedekleme ve eşitleme (bkz. yedek.js)
 // GET    /stil/:ad     → OpenFreeMap stili (liberty, dark…), karoları bu sunucudaki /tiles'tan alacak şekilde
 //
 // TOKEN ortam değişkeni verilirse her istekte "Authorization: Bearer <TOKEN>" beklenir.
 
 const http = require('http');
+const { handleBackup } = require('./yedek');
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.TOKEN || '';
@@ -95,6 +97,8 @@ function handle(req, res) {
   const style = url.pathname.match(/^\/stil\/([a-z]+)$/);
   if (style && req.method === 'GET') return serveStyle(req, res, style[1]);
   if (TOKEN && req.headers.authorization !== `Bearer ${TOKEN}`) return send(res, 401, { error: 'yetkisiz' });
+
+  if (handleBackup(req, res, url, send)) return;
 
   const [, r, code, member, extra] = url.pathname.split('/');
   if (r !== 'r' || !CODE.test(code || '') || extra !== undefined) return send(res, 404, { error: 'yok' });
