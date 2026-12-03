@@ -1,7 +1,8 @@
 import AVFoundation
 
 /// Yönlendirme cümlelerini Türkçe sesle okur; konuşurken müziğin sesini kısar.
-final class SpeechGuide: NSObject, AVSpeechSynthesizerDelegate {
+/// Sadece ana iş parçacığından kullanılır; delegate geri çağrıları da oraya gelir.
+final class SpeechGuide: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let synthesizer = AVSpeechSynthesizer()
     private let voice = AVSpeechSynthesisVoice(language: "tr-TR")
 
