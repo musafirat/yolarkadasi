@@ -5,11 +5,23 @@ services:
     restart: unless-stopped
     environment:
       TOKEN: ${TOKEN}
+      SES_URL: http://ses:5000
   caddy:
     image: caddy:2
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     command: caddy reverse-proxy --from ${ALAN_ADI} --to relay:8080
     volumes: [caddy_data:/data]
+
+  # --- Doğal Türkçe ses (isteğe bağlı): docker compose --profile ses up -d ---
+  ses:
+    build:
+      context: ./ses
+      args:
+        SES: ${SES:-tr_TR-fahrettin-medium}
+    profiles: [ses]
+    restart: unless-stopped
+    volumes: [ses_onbellek:/onbellek]
 volumes:
   caddy_data:
+  ses_onbellek:

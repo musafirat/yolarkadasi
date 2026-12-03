@@ -72,6 +72,7 @@ struct MenuView: View {
                 } footer: {
                     Text("Varış saati ve kalan mesafe her zaman görünür.")
                 }
+                NaturalVoiceSection()
                 Section {
                     ParkingToggle()
                     Button("Uygulama izinleri", systemImage: "gear") {
@@ -166,6 +167,29 @@ struct NavigationScreenToggles: View {
         Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
         Picker("Gece modu", selection: $settings.nightMode) {
             ForEach(NightModeSetting.allCases) { Text($0.title).tag($0) }
+        }
+    }
+}
+
+/// Doğal ses: yönlendirmeyi kendi sunucundaki Piper sesiyle okut. Adres ve şifre Canlı konum ile ortak.
+struct NaturalVoiceSection: View {
+    @AppStorage(NaturalVoice.enabledKey) private var enabled = false
+    @Bindable private var share = LiveShare.shared
+
+    var body: some View {
+        Section {
+            Toggle("Doğal ses (kendi sunucum)", isOn: $enabled)
+            if enabled {
+                TextField("https://konum.ornek.com", text: $share.serverURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("Sunucu şifresi (TOKEN, varsa)", text: $share.token)
+            }
+        } header: {
+            Text("Sesli yönlendirme")
+        } footer: {
+            Text("Cümleleri sunucundaki yapay zekâ sesi okur, okunanlar telefonda saklanır. Sunucuya ulaşılamazsa telefonun sesi okur. Kurulum: server/README.md, adres Canlı konum ile aynı.")
         }
     }
 }

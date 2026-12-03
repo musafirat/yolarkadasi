@@ -210,6 +210,12 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         distanceToManeuver = location.map { $0.distance(from: step.startLocation) } ?? step.distance
         announcedApproach = distanceToManeuver < approachDistance
         speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
+        // Adım geçişlerinde okunacak cümleler önceden belli; doğal ses açıksa şimdiden indirilir.
+        let steps = route.steps
+        let upcoming = steps.indices.dropFirst(upcomingIndex).dropLast().prefix(40).map {
+            "\(Self.spoken(steps[$0].distance)) sonra \(steps[$0 + 1].instructions)"
+        }
+        speech.prepare(upcoming + ["Hedefe ulaştınız.", "Rota yeniden hesaplanıyor."])
         onChange?()
     }
 

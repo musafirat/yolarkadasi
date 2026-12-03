@@ -182,7 +182,7 @@ private fun Hint(text: String) {
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     value: String,
     label: String,
     keyboard: KeyboardType = KeyboardType.Text,
