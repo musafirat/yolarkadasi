@@ -36,6 +36,8 @@ final class SettingsStore {
     // Rota tercihleri (varsayılan kapalı).
     var avoidTolls: Bool { didSet { defaults.set(avoidTolls, forKey: "avoidTolls") } }
     var avoidHighways: Bool { didSet { defaults.set(avoidHighways, forKey: "avoidHighways") } }
+    /// Sık gidilen yerlere hangi yoldan gidildiğini öğrenip "Tercih ettiğiniz rota" olarak öner (varsayılan açık).
+    var learnRoutes: Bool { didSet { defaults.set(learnRoutes, forKey: "learnRoutes") } }
 
     /// 2 saatten uzun sürüşte mola önerisi.
     var breakReminder: Bool { didSet { defaults.set(breakReminder, forKey: "breakReminder") } }
@@ -81,6 +83,7 @@ final class SettingsStore {
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")
+        learnRoutes = flag("learnRoutes")
         // Eski "Gün batımında gece modu" anahtarı kapalıysa telefonun ayarıyla başla.
         nightMode = UserDefaults.standard.string(forKey: "nightMode").flatMap(NightModeSetting.init)
             ?? (flag("autoNightMode") ? .auto : .system)

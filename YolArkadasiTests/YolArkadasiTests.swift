@@ -223,3 +223,47 @@ struct LiveShareTests {
         #expect(peer.etaDate == Date(timeIntervalSince1970: 1_800_000_000))
     }
 }
+
+struct RouteLearningTests {
+    /// (0,0)'dan kuzeye düz giden yol; `bulge` > 0 ise ortası doğuya kayar (başka sokak).
+    private func line(bulge: Double = 0, points: Int = 40) -> [CLLocationCoordinate2D] {
+        (0..<points).map { i in
+            let middle = i > points / 4 && i < points * 3 / 4
+            return CLLocationCoordinate2D(latitude: 41 + Double(i) * 0.0005, longitude: 29 + (middle ? bulge : 0))
+        }
+    }
+
+    @Test func sameRoadIsSame() {
+        #expect(RouteLearning.isSame(line(), line()))
+        // 30 m'lik GPS kayması aynı yol sayılır.
+        #expect(RouteLearning.isSame(line(), line(bulge: 0.0003)))
+    }
+
+    @Test func otherStreetIsDifferent() {
+        #expect(!RouteLearning.isSame(line(), line(bulge: 0.01)))
+    }
+
+    @Test func habitualNeedsTwoMatchingTrips() {
+        #expect(RouteLearning.habitual([line(bulge: 0.01)]) == nil)
+        #expect(RouteLearning.habitual([line(), line(bulge: 0.01)]) == nil)
+        // En yeni iki yolculuk aynı yoldan: en yenisi döner.
+        #expect(RouteLearning.habitual([line(bulge: 0.01), line(bulge: 0.01), line()]) == 0)
+        #expect(RouteLearning.habitual([line(), line(bulge: 0.01), line(bulge: 0.01)]) == 1)
+    }
+
+    @Test func detourPeakIsOnTheOtherStreet() {
+        let track = line(bulge: 0.01)
+        let vias = RouteLearning.detours(of: track, from: line())
+        #expect(vias.count == 1)
+        #expect(abs(track[vias[0]].longitude - 29.01) < 0.000001)
+        #expect(RouteLearning.detours(of: line(), from: line()).isEmpty)
+    }
+
+    @Test func sampleKeepsEndsAndLimit() {
+        let points = line(points: 200)
+        let sampled = RouteLearning.sample(points, spacing: 10, limit: 50)
+        #expect(sampled.count == 50)
+        #expect(sampled.first?.latitude == points.first?.latitude)
+        #expect(sampled.last?.latitude == points.last?.latitude)
+    }
+}

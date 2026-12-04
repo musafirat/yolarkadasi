@@ -19,6 +19,7 @@ import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.net.Router
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Predictor
+import com.musafirat.yolarkadasi.store.PreferredRoutes
 import com.musafirat.yolarkadasi.store.Trips
 import com.musafirat.yolarkadasi.store.Vehicles
 import com.musafirat.yolarkadasi.store.Settings
@@ -44,6 +45,9 @@ object NavigationManager {
     var route by mutableStateOf<NavRoute?>(null)
         private set
     var alternatives by mutableStateOf<List<NavRoute>>(emptyList())
+        private set
+    /** Önizlemede, buradan oraya alışkanlık hâline gelmiş yolu izleyen seçenek (varsa `alternatives` içinde). */
+    var preferredRoute by mutableStateOf<NavRoute?>(null)
         private set
     var isNavigating by mutableStateOf(false)
         private set
@@ -123,13 +127,31 @@ object NavigationManager {
         route = routes.first()
         alternatives = routes
         Favorites.addRecent(place)
+        if (!walking) scope.launch { suggestPreferredRoute(place, from.latitude to from.longitude, routes) }
+    }
+
+    /** Aynı yere aynı yoldan en az iki kez gidildiyse o yolu "Tercih ettiğiniz rota" olarak öne çıkarır. */
+    private suspend fun suggestPreferredRoute(place: Place, from: Pair<Double, Double>, options: List<NavRoute>) {
+        if (!Settings.learnRoutes.value) return
+        val track = PreferredRoutes.habitualTrack(from, place.latitude to place.longitude) ?: return
+        val preferred = PreferredRoutes.routeFollowing(track, options, from, place,
+            Settings.avoidTolls.value, Settings.avoidHighways.value) ?: return
+        // Bu arada başka yere rota istendiyse ya da yola çıkıldıysa dokunma.
+        if (isNavigating || stops != listOf(place) || alternatives.firstOrNull() !== options.first()) return
+        if (alternatives.none { it === preferred }) alternatives = listOf(preferred) + alternatives
+        preferredRoute = preferred
+        // Kullanıcı henüz başka seçeneğe geçmediyse alışık olduğu yolu seç.
+        if (route === options.first()) route = preferred
     }
 
     /** Mevcut rotaya, asıl hedeften önce uğranacak bir ara nokta ekler. */
     suspend fun addWaypoint(place: Place) {
         val newRoute = calculateRoute(place)
         stops = listOf(place) + stops
+        // Ara noktalı yolculuk alışılmış yolu temsil etmez.
+        PreferredRoutes.discard()
         alternatives = emptyList()
+        preferredRoute = null
         if (isNavigating) begin(newRoute, "Ara nokta eklendi.") else route = newRoute
     }
 
@@ -147,10 +169,12 @@ object NavigationManager {
         if (route.steps.isEmpty()) return
         isNavigating = true
         alternatives = emptyList()
+        preferredRoute = null
         // Pil: en sık konum güncellemesi yalnızca yönlendirme sırasında.
         listen()
         ContextCompat.startForegroundService(context, Intent(context, NavigationService::class.java))
         Trips.begin(destination?.name ?: "Hedef", isWalking)
+        if (isWalking) PreferredRoutes.discard() else PreferredRoutes.begin()
         drivingSince = System.currentTimeMillis()
         stoppedSince = null
         begin(route, "Rota başladı.")
@@ -172,7 +196,9 @@ object NavigationManager {
         route = null
         stops = emptyList()
         alternatives = emptyList()
+        preferredRoute = null
         SpeedMonitor.reset()
+        PreferredRoutes.discard()
         Trips.finish()?.let { if (!it.walking) Vehicles.addDistance(it.distance) }
         if (wasNavigating) {
             context.stopService(Intent(context, NavigationService::class.java))
@@ -204,6 +230,7 @@ object NavigationManager {
         if (stops.size <= 1) {
             val arrived = destination
             speech.speak("Hedefe ulaştınız.")
+            PreferredRoutes.finish()
             end()
             arrived?.let {
                 Favorites.recordArrival(it)
@@ -276,6 +303,7 @@ object NavigationManager {
             checkBreak(location)
         }
         Trips.add(location)
+        if (!isWalking) PreferredRoutes.add(location)
         val step = route.steps[upcomingIndex]
         distanceToManeuver = Geo.distance(location.latitude, location.longitude, step.latitude, step.longitude)
 

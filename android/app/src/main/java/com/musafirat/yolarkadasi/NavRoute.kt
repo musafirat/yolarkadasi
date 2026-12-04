@@ -14,6 +14,8 @@ data class NavRoute(
     val steps: List<Step>,
     /** Rota çizgisi: (enlem, boylam) çiftleri. */
     val points: List<Pair<Double, Double>>,
+    /** Özel adı olan rotalar için ("Tercih ettiğiniz rota"). */
+    val name: String? = null,
 ) {
     data class Step(
         val instruction: String,
