@@ -38,6 +38,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var lastOffRouteCheck = Date.distantPast
     @ObservationIgnored private var drivingSince: Date?
     @ObservationIgnored private var stoppedSince: Date?
+    /// Son güncel süre tahmini ve o an sıradaki durağa kalan mesafe.
+    @ObservationIgnored private var liveEstimate: (time: TimeInterval, distance: CLLocationDistance)?
+    @ObservationIgnored private var lastEstimateRefresh = Date.distantPast
+    @ObservationIgnored private var isRefreshingEstimate = false
 
     /// Asıl hedef (son durak).
     var destination: Place? { stops.last }
@@ -49,11 +53,20 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         return distanceToManeuver + route.steps.dropFirst(upcomingIndex).reduce(0) { $0 + $1.distance }
     }
 
+    /// Sıradaki durağa kalan süre. Yolda giderken Apple'ın güncel trafikli tahmini düzenli yenilenir;
+    /// iki yenileme arasında kalan mesafeyle orantılı azalır.
+    var remainingTime: TimeInterval? {
+        guard let route else { return nil }
+        if isNavigating, let liveEstimate, liveEstimate.distance > 0 {
+            return liveEstimate.time * min(1, remainingDistance / liveEstimate.distance)
+        }
+        let ratio = route.distance > 0 ? remainingDistance / route.distance : 1
+        return route.expectedTravelTime * ratio
+    }
+
     /// Tahmini varış saati (sıradaki durağa).
     var eta: Date? {
-        guard let route else { return nil }
-        let ratio = route.distance > 0 ? remainingDistance / route.distance : 1
-        return Date().addingTimeInterval(route.expectedTravelTime * ratio)
+        remainingTime.map { Date().addingTimeInterval($0) }
     }
 
     var upcomingStep: NavRoute.Step? {
@@ -166,6 +179,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         stops = []
         alternatives = []
         drivingSince = nil
+        liveEstimate = nil
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
         LiveActivityController.shared.end()
@@ -201,6 +215,9 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     private func begin(_ route: NavRoute, intro: String) {
         self.route = route
+        // Yeni rota az önce hesaplandı; süresi zaten güncel.
+        liveEstimate = nil
+        lastEstimateRefresh = Date()
         if !isWalking {
             Task { await SpeedMonitor.shared.prepare(for: route) }
         }
@@ -295,8 +312,35 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                 reroute()
             }
         }
+        if Date().timeIntervalSince(lastEstimateRefresh) > 120 { refreshEstimate() }
         if let activityState { LiveActivityController.shared.update(activityState) }
         onChange?()
+    }
+
+    /// Rota başta hesaplanan süreyle kalırsa trafik açıldığında ya da beklenenden hızlı gidince
+    /// varış saati gerçeği yansıtmaz. 2 dakikada bir bulunulan yerden Apple'a güncel süre sorulur.
+    private func refreshEstimate() {
+        guard !isRefreshingEstimate, !isRerouting, let target = stops.first else { return }
+        isRefreshingEstimate = true
+        lastEstimateRefresh = Date()
+        let request = MKDirections.Request()
+        request.source = .forCurrentLocation()
+        request.destination = target.mapItem
+        request.transportType = transportType
+        if transportType == .automobile {
+            let settings = SettingsStore.shared
+            request.tollPreference = settings.avoidTolls ? .avoid : .any
+            request.highwayPreference = settings.avoidHighways ? .avoid : .any
+        }
+        let distanceNow = remainingDistance
+        let routeNow = route
+        Task {
+            defer { isRefreshingEstimate = false }
+            guard let response = try? await MKDirections(request: request).calculateETA(),
+                  isNavigating, route === routeNow else { return }
+            liveEstimate = (response.expectedTravelTime, distanceNow)
+            onChange?()
+        }
     }
 
     /// 2 saat aralıksız sürüşte mola önerir. 10 dakikadan uzun durmak molayı sayılır.
