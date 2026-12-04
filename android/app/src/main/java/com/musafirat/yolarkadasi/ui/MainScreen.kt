@@ -87,6 +87,7 @@ import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.QuickActions
 import com.musafirat.yolarkadasi.net.LiveShare
 import com.musafirat.yolarkadasi.net.RoadReports
+import com.musafirat.yolarkadasi.net.RouteShare
 import android.widget.Toast
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -178,6 +179,20 @@ fun MainScreen() {
     }
 
     // Ana ekran aracı / kısayol: "eve git" vb. Konum hazır olunca rotayı başlat.
+    // Paylaşılan rota bağlantısı: konum hazır olunca önizlemeye al, "Başlat" kullanıcıda.
+    LaunchedEffect(RouteShare.pending, nav.location != null) {
+        val shared = RouteShare.pending ?: return@LaunchedEffect
+        if (nav.location == null) return@LaunchedEffect
+        RouteShare.pending = null
+        try {
+            nav.preview(shared.destination, shared.walking)
+            // Ara nokta hep en başa eklenir; sondan başlayınca sıra korunur.
+            shared.via.reversed().forEach { nav.addWaypoint(it) }
+        } catch (_: Exception) {
+            error = "Paylaşılan rota hesaplanamadı. İnternet bağlantını kontrol et."
+        }
+    }
+
     LaunchedEffect(QuickActions.pending, nav.location != null) {
         val target = QuickActions.pending ?: return@LaunchedEffect
         if (nav.location == null) return@LaunchedEffect
@@ -716,7 +731,11 @@ private fun PreviewPanel(
                 Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, "Kaydet",
                     tint = if (saved) Brand.Bronze else LocalContentColor.current)
             }
-            OverflowMenu(listOf("Sonra çık (saat planla)" to onPlan, "Rotayı kaydet" to onSaveRoute, "Varış saatini paylaş" to onShare))
+            val context = LocalContext.current
+            val canShareRoute = RouteShare.link(nav.stops, nav.isWalking) != null
+            OverflowMenu(listOfNotNull("Sonra çık (saat planla)" to onPlan, "Rotayı kaydet" to onSaveRoute,
+                ("Rotayı paylaş" to { RouteShare.share(context) }).takeIf { canShareRoute },
+                "Varış saatini paylaş" to onShare))
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Kapat") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {

@@ -451,3 +451,23 @@ struct RouteProgressTests {
         #expect(route.segment(near: far, from: 0, tolerance: 25) == nil)
     }
 }
+
+struct RouteShareTests {
+    @Test func linkRoundTrips() throws {
+        var components = URLComponents(string: "yolarkadasi://rota")!
+        components.queryItems = RouteShare.query(
+            destination: Place(name: "Kadıköy İskele", coordinate: .init(latitude: 40.99123, longitude: 29.02345)),
+            via: [Place(name: "x", coordinate: .init(latitude: 41.0, longitude: 28.9))],
+            walking: true)
+        let url = try #require(components.url)
+        let route = try #require(RouteShare.parse(url))
+        #expect(route.destination.name == "Kadıköy İskele")
+        #expect(abs(route.destination.latitude - 40.99123) < 0.00001)
+        #expect(route.via.count == 1)
+        #expect(route.walking)
+    }
+
+    @Test func badLinkIsRejected() {
+        #expect(RouteShare.parse(URL(string: "yolarkadasi://rota?hedef=abc")!) == nil)
+    }
+}

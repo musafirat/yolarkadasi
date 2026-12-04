@@ -862,6 +862,11 @@ struct ContentView: View {
                 }
             }
             Button("Daha sonra çık", systemImage: "clock") { showDeparturePlanner = true }
+            if let link = RouteShare.link(stops: nav.stops, walking: nav.transportType == .walking) {
+                ShareLink(item: link, message: Text("Yol Arkadaşı ile bu rotayı aç")) {
+                    Label("Rotayı paylaş", systemImage: "square.and.arrow.up")
+                }
+            }
             Section("Yol üstü durak ekle") {
                 alongRouteItems
             }

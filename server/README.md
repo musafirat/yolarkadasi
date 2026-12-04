@@ -79,6 +79,11 @@ Bir ihbar **en az 3 farklı cihaz** aynı türü 300 m içinde bildirince diğer
 Aynı cihazın tekrar bildirmesi sayılmaz. Bildirimler bellekte tutulur ve kendiliğinden silinir:
 trafik 30 dk, kaza 45 dk, polis 60 dk. Ek kurulum gerekmez.
 
+## Rota paylaşımı
+Önizlemedeki menüden "Rotayı paylaş" bir bağlantı gönderir: `https://ALAN_ADI/rota?ad=…&hedef=…`.
+Bağlantı hedef, ara noktalar ve yürüyüş bilgisini içinde taşır; sunucuda bir şey saklanmaz, şifre gerekmez.
+Açan kişi "Yol Arkadaşı'nda aç" ile uygulamada önizlemeyi görür; uygulaması yoksa Apple/Google Haritalar düğmeleri var.
+
 ## Docker'sız
 Node 18+ yeterli: `TOKEN=... PORT=8080 node server.js`. iPhone düz `http` adresine bağlanmaz,
 önüne HTTPS veren bir ters vekil (Caddy, nginx) koy.

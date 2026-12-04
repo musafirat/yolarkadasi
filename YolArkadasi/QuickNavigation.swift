@@ -36,6 +36,7 @@ enum QuickNavigation {
         case "home": Task { await startOrExplain(FavoritesStore.shared.home, name: "Ev") }
         case "work": Task { await startOrExplain(FavoritesStore.shared.work, name: "İş") }
         case "gezi": AppRouter.shared.showOuting = true
+        case "rota": RouteShare.open(url)
         default: break
         }
     }

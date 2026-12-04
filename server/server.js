@@ -7,6 +7,7 @@
 // DELETE /r/:kod/:uye  → paylaşımı bitirir
 // GET    /health       → "ok"
 // GET/PUT /yedek/:kod   → yedekleme ve eşitleme (bkz. yedek.js)
+// GET    /rota?...     → paylaşılan rota sayfası (bkz. rota.js, şifresiz)
 // GET    /stil/:ad     → OpenFreeMap stili (liberty, dark…), karoları bu sunucudaki /tiles'tan alacak şekilde
 // POST   /ihbar        → trafik/polis/kaza bildirimi; GET /ihbar?lat&lon → en az 3 cihazın onayladıkları (ihbar.js)
 //
@@ -15,6 +16,7 @@
 const http = require('http');
 const { handleBackup } = require('./yedek');
 const ihbar = require('./ihbar');
+const { handleRoute } = require('./rota');
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.TOKEN || '';
@@ -98,6 +100,8 @@ function handle(req, res) {
   // Harita stili şifresiz: MapLibre isteğe başlık ekleyemez, içinde kişisel veri yok.
   const style = url.pathname.match(/^\/stil\/([a-z]+)$/);
   if (style && req.method === 'GET') return serveStyle(req, res, style[1]);
+  // Paylaşılan rota sayfası şifresiz: bağlantıyı alan kişide sunucu şifresi yok.
+  if (handleRoute(req, res, url, send)) return;
   if (TOKEN && req.headers.authorization !== `Bearer ${TOKEN}`) return send(res, 401, { error: 'yetkisiz' });
 
   if (handleBackup(req, res, url, send)) return;
