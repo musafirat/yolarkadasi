@@ -9,6 +9,14 @@ final class NavRoute: Codable {
         var distance: CLLocationDistance
         var startLatitude: Double
         var startLongitude: Double
+        /// Ok simgesi için manevra türü. Eski kayıtlı rotalarda yok; o zaman metinden çıkarılır.
+        var kind: ManeuverKind?
+        var roundaboutExit: Int?
+
+        var maneuver: Maneuver {
+            if let kind { return Maneuver(kind: kind, exit: roundaboutExit) }
+            return Maneuver.classify(instructions, angle: nil, isLast: false)
+        }
 
         var startLocation: CLLocation {
             CLLocation(latitude: startLatitude, longitude: startLongitude)
@@ -34,16 +42,37 @@ final class NavRoute: Codable {
         distance = route.distance
         expectedTravelTime = route.expectedTravelTime
         isWalking = route.transportType == .walking
-        steps = route.steps.map { step in
+        let points = UnsafeBufferPointer(start: route.polyline.points(), count: route.polyline.pointCount)
+        let coordinates = points.map(\.coordinate)
+        latitudes = coordinates.map(\.latitude)
+        longitudes = coordinates.map(\.longitude)
+        var searchFrom = 0
+        steps = route.steps.enumerated().map { i, step in
             let start = step.polyline.points()[0].coordinate
+            let index = Self.nearestIndex(to: start, in: coordinates, from: searchFrom)
+            searchFrom = index
+            let maneuver = Maneuver.classify(step.instructions,
+                                             angle: Maneuver.turnAngle(coordinates, at: index),
+                                             isLast: i == route.steps.count - 1)
             return Step(instructions: step.instructions,
                         distance: step.distance,
                         startLatitude: start.latitude,
-                        startLongitude: start.longitude)
+                        startLongitude: start.longitude,
+                        kind: maneuver.kind,
+                        roundaboutExit: maneuver.exit)
         }
-        let points = UnsafeBufferPointer(start: route.polyline.points(), count: route.polyline.pointCount)
-        latitudes = points.map { $0.coordinate.latitude }
-        longitudes = points.map { $0.coordinate.longitude }
+    }
+
+    /// Adımın başladığı nokta rota çizgisinde hangi sırada (adımlar sırayla ilerlediği için `from`dan aranır).
+    private static func nearestIndex(to target: CLLocationCoordinate2D, in coordinates: [CLLocationCoordinate2D], from: Int) -> Int {
+        let here = CLLocation(latitude: target.latitude, longitude: target.longitude)
+        var best = from, bestDistance = CLLocationDistance.infinity
+        for i in from..<coordinates.count {
+            let d = CLLocation(latitude: coordinates[i].latitude, longitude: coordinates[i].longitude).distance(from: here)
+            if d < bestDistance { best = i; bestDistance = d }
+            if d < 1 { break }
+        }
+        return best
     }
 
     private enum CodingKeys: String, CodingKey {
