@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.musafirat.yolarkadasi.store.Settings
 import java.util.Locale
 
 /** Yönlendirme cümlelerini Türkçe sesle okur; konuşurken müziğin sesini kısar. */
@@ -46,10 +47,18 @@ class SpeechGuide(context: Context) {
         })
     }
 
-    fun speak(text: String) {
+    private val repeats = RepeatFilter()
+
+    /**
+     * Seçili sesli bildirim moduna göre okur; aynı cümle kısa sürede tekrar gelirse atlar.
+     * Uyarılar o an okunan yön tarifini kesmez, arkasına eklenir.
+     */
+    fun speak(text: String, kind: VoiceKind) {
         if (!ready || text.isBlank()) return
+        if (!Settings.voiceMode.allows(kind) || !repeats.shouldSpeak(text, kind)) return
         audioManager.requestAudioFocus(focusRequest)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yol")
+        val queue = if (kind == VoiceKind.Warning) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        tts.speak(text, queue, null, "yol")
     }
 
     fun stop() {

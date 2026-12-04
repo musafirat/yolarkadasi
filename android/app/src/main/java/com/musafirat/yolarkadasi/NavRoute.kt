@@ -17,6 +17,22 @@ data class NavRoute(
     /** Özel adı olan rotalar için ("Tercih ettiğiniz rota"). */
     val name: String? = null,
 ) {
+    /** Her adımın başladığı noktanın rota çizgisindeki sırası. */
+    val stepPointIndices: List<Int> by lazy {
+        var searchFrom = 0
+        steps.map { step ->
+            var best = searchFrom
+            var bestDistance = Double.MAX_VALUE
+            for (i in searchFrom until points.size) {
+                val d = com.musafirat.yolarkadasi.nav.Geo.distance(step.latitude, step.longitude, points[i].first, points[i].second)
+                if (d < bestDistance) { best = i; bestDistance = d }
+                if (d < 1) break
+            }
+            searchFrom = best
+            best
+        }
+    }
+
     data class Step(
         val instruction: String,
         val distance: Double,

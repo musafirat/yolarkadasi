@@ -16,15 +16,16 @@ final class SpeechGuide: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
         )
     }
 
-    /// Sesli yönlendirme kapalıysa (yönlendirme ekranındaki hoparlör düğmesi) hiçbir şey okunmaz.
-    static var isMuted: Bool { UserDefaults.standard.bool(forKey: "voiceMuted") }
+    private var repeats = RepeatFilter()
 
-    func speak(_ text: String) {
-        guard !Self.isMuted else { return }
+    /// Seçili sesli bildirim moduna göre okur; aynı cümle kısa sürede tekrar gelirse atlar.
+    /// Uyarılar o an okunan yön tarifini kesmez, arkasına eklenir.
+    @MainActor func speak(_ text: String, kind: VoiceKind) {
+        guard SettingsStore.shared.voiceMode.allows(kind), repeats.shouldSpeak(text, kind: kind) else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
-        synthesizer.stopSpeaking(at: .immediate)
+        if kind != .warning { synthesizer.stopSpeaking(at: .immediate) }
         synthesizer.speak(utterance)
     }
 

@@ -86,6 +86,7 @@ import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.QuickActions
 import com.musafirat.yolarkadasi.net.LiveShare
+import com.musafirat.yolarkadasi.net.RoadReports
 import android.widget.Toast
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -100,6 +101,13 @@ import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.ui.platform.LocalContext
 import com.musafirat.yolarkadasi.nav.Geo
 import com.musafirat.yolarkadasi.nav.NavigationManager
+import com.musafirat.yolarkadasi.nav.VoiceMode
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.musafirat.yolarkadasi.net.PlaceSearch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -220,6 +228,7 @@ fun MainScreen() {
             destination = nav.destination,
             parkedCar = ParkingStore.parkedCar?.let { it.latitude to it.longitude },
             peers = LiveShare.peers.map { it.latitude to it.longitude },
+            reports = RoadReports.reports,
             isNavigating = nav.isNavigating,
             dark = isNight(),
             followRequest = followRequest,
@@ -257,6 +266,10 @@ fun MainScreen() {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
                 Modifier.align(Alignment.TopCenter),
                 onOuting = { screen = Screen.Outing }, onPlan = { cancelPlan = true })
+        }
+
+        if (nav.isNavigating && !nav.isWalking && !navSearch) {
+            NavSideButtons(Modifier.align(Alignment.CenterEnd))
         }
 
         Column(
@@ -798,6 +811,7 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
                     Text(it.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            VoiceModeButton()
             if (!nav.isWalking) RoadsideButton(onRoadside)
             OverflowMenu(listOf("Yol üstünde bir yer ara" to onSearch, "Varış saatini paylaş" to onShare))
             Button(
@@ -808,6 +822,35 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
             ) { Text("Bitir", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         }
     }
+}
+
+/** Yönlendirmede sesli bildirim modunu hızlıca değiştirmek için. */
+@Composable
+private fun VoiceModeButton() {
+    var open by remember { mutableStateOf(false) }
+    val mode = Settings.voiceMode
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(voiceModeIcon(mode), "Sesli bildirim: ${mode.title}")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            VoiceMode.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.title, fontWeight = if (option == mode) FontWeight.Bold else null) },
+                    leadingIcon = { Icon(voiceModeIcon(option), null) },
+                    onClick = { open = false; NavigationManager.setVoiceMode(option) },
+                )
+            }
+        }
+    }
+}
+
+private fun voiceModeIcon(mode: VoiceMode): ImageVector = when (mode) {
+    VoiceMode.All -> Icons.AutoMirrored.Filled.VolumeUp
+    VoiceMode.Directions -> Icons.Filled.Directions
+    VoiceMode.Warnings -> Icons.Filled.Warning
+    VoiceMode.Critical -> Icons.AutoMirrored.Filled.VolumeDown
+    VoiceMode.Silent -> Icons.AutoMirrored.Filled.VolumeOff
 }
 
 @Composable

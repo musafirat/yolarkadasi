@@ -35,6 +35,11 @@ struct ContentView: View {
     @State private var departures = DepartureScheduler.shared
     @State private var settings = SettingsStore.shared
     @State private var liveShare = LiveShare.shared
+    @State private var roadReports = RoadReports.shared
+    /// Yönlendirmede "Alternatif rota" ve "İhbar" seçimleri.
+    @State private var showDetours = false
+    @State private var findingDetours = false
+    @State private var showReportPicker = false
     /// "Ev ekle" / "İş ekle"ye dokunulunca: sıradaki seçilen yer bu adrese kaydedilir.
     @State private var settingSlot: String?
     @FocusState private var searchFocused: Bool
@@ -50,6 +55,10 @@ struct ContentView: View {
                 ForEach(liveShare.peers) { peer in
                     Marker(peer.mapLabel, systemImage: "person.fill", coordinate: peer.coordinate)
                         .tint(.green)
+                }
+                ForEach(roadReports.reports) { report in
+                    Marker("\(report.kind.title) (\(report.count))", systemImage: report.kind.symbol, coordinate: report.coordinate)
+                        .tint(report.kind == .polis ? .blue : .orange)
                 }
                 if let car = parking.parkedCar {
                     Marker("Aracım", systemImage: "car.fill", coordinate: car.coordinate)
@@ -85,7 +94,7 @@ struct ContentView: View {
                     }
             )
         }
-        .overlay(alignment: .trailing) { zoomButtons }
+        .overlay(alignment: .trailing) { mapButtons }
     }
 
     /// Büyük yön oku haritanın üstünde mi (yoksa yalnızca başlıkta küçük mü).
@@ -93,23 +102,87 @@ struct ContentView: View {
         settings.maneuverArrowPosition != .banner && !searchWhileNavigating
     }
 
-    /// Yakınlaştır / uzaklaştır: sağ kenarda küçük dikey çift düğme.
-    private var zoomButtons: some View {
-        VStack(spacing: 0) {
+    /// Sağ kenarda yuvarlak düğme sütunu: yönlendirmede alternatif rota, yakınlaştır / uzaklaştır,
+    /// yönlendirmede sarı ihbar düğmesi.
+    private var mapButtons: some View {
+        let driving = nav.isNavigating && nav.transportType != .walking
+        return VStack(spacing: 10) {
+            if driving && settings.navShowDetourButton {
+                Button { Task { await findDetours() } } label: {
+                    if findingDetours {
+                        ProgressView().frame(width: 48, height: 48)
+                    } else {
+                        Image(systemName: "arrow.triangle.branch").frame(width: 48, height: 48)
+                    }
+                }
+                .disabled(findingDetours)
+                .background(.regularMaterial, in: Circle())
+                .accessibilityLabel("Alternatif rota")
+            }
             Button { zoom(by: 0.5) } label: {
-                Image(systemName: "plus").frame(width: 40, height: 40)
+                Image(systemName: "plus").frame(width: 48, height: 48)
             }
+            .background(.regularMaterial, in: Circle())
             .accessibilityLabel("Yakınlaştır")
-            Divider().frame(width: 28)
             Button { zoom(by: 2) } label: {
-                Image(systemName: "minus").frame(width: 40, height: 40)
+                Image(systemName: "minus").frame(width: 48, height: 48)
             }
+            .background(.regularMaterial, in: Circle())
             .accessibilityLabel("Uzaklaştır")
+            if driving && settings.navShowReportButton {
+                Button { showReportPicker = true } label: {
+                    Image(systemName: "exclamationmark.bubble.fill")
+                        .foregroundStyle(.black)
+                        .frame(width: 48, height: 48)
+                }
+                .background(Color.yellow, in: Circle())
+                .accessibilityLabel("İhbar et")
+            }
         }
-        .font(.body.weight(.semibold))
+        .font(.title3.weight(.semibold))
         .foregroundStyle(.primary)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .padding(.trailing, 8)
+        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+        .padding(.trailing, 10)
+        .confirmationDialog("Ne bildirmek istiyorsun?", isPresented: $showReportPicker, titleVisibility: .visible) {
+            ForEach(RoadReports.Kind.allCases) { kind in
+                Button(kind.title) { Task { await report(kind) } }
+            }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("En az 3 kişi aynı yeri bildirince diğer sürücülere gösterilir.")
+        }
+        .confirmationDialog("Alternatif rota", isPresented: $showDetours, titleVisibility: .visible) {
+            ForEach(Array(nav.detours.enumerated()), id: \.offset) { _, detour in
+                Button("\(nav.timeDifference(of: detour)) · \(formattedDistance(detour.distance))") { nav.switchTo(detour) }
+            }
+            Button("Bu rotada kal", role: .cancel) {}
+        } message: {
+            Text("Süre farkı şimdiki rotaya göre.")
+        }
+    }
+
+    private func findDetours() async {
+        findingDetours = true
+        defer { findingDetours = false }
+        do {
+            if try await nav.findDetours().isEmpty {
+                nav.say("Daha iyi bir rota bulunamadı.")
+                errorMessage = "Şu an başka bir rota yok."
+            } else {
+                showDetours = true
+            }
+        } catch {
+            errorMessage = "Alternatif rota bulunamadı."
+        }
+    }
+
+    private func report(_ kind: RoadReports.Kind) async {
+        guard let location = nav.location else { return }
+        if let error = await roadReports.send(kind, at: location.coordinate) {
+            errorMessage = error
+        } else {
+            nav.say("\(kind.title) bildirildi. Teşekkürler.")
+        }
     }
 
     private func zoom(by factor: Double) {
@@ -1007,15 +1080,20 @@ struct ContentView: View {
                     .font(.title3)
             }
             Spacer()
-            Button {
-                nav.setMuted(!settings.voiceMuted)
+            Menu {
+                Picker("Sesli bildirim", selection: Binding(get: { settings.voiceMode },
+                                                            set: { nav.setVoiceMode($0) })) {
+                    ForEach(VoiceMode.allCases) { mode in
+                        Label(mode.title, systemImage: mode.symbol).tag(mode)
+                    }
+                }
             } label: {
-                Image(systemName: settings.voiceMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                Image(systemName: settings.voiceMode.symbol)
                     .font(.title2)
                     .frame(width: 48, height: 48)
                     .background(.white.opacity(0.2), in: Circle())
             }
-            .accessibilityLabel(settings.voiceMuted ? "Sesi aç" : "Sesi kapat")
+            .accessibilityLabel("Sesli bildirim: \(settings.voiceMode.title)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

@@ -32,6 +32,8 @@ final class SettingsStore {
     var navShowFuel: Bool { didSet { defaults.set(navShowFuel, forKey: "navShowFuel") } }
     var navShowSpeed: Bool { didSet { defaults.set(navShowSpeed, forKey: "navShowSpeed") } }
     var navShowRadarButton: Bool { didSet { defaults.set(navShowRadarButton, forKey: "navShowRadarButton") } }
+    var navShowDetourButton: Bool { didSet { defaults.set(navShowDetourButton, forKey: "navShowDetourButton") } }
+    var navShowReportButton: Bool { didSet { defaults.set(navShowReportButton, forKey: "navShowReportButton") } }
     /// Kavşak/çatal yön okunun yeri.
     var maneuverArrowPosition: ManeuverArrowPosition {
         didSet { defaults.set(maneuverArrowPosition.rawValue, forKey: "maneuverArrowPosition") }
@@ -53,8 +55,8 @@ final class SettingsStore {
         }
     }
 
-    /// Sesli yönlendirme kapalı mı (SpeechGuide aynı anahtarı okur).
-    var voiceMuted: Bool { didSet { defaults.set(voiceMuted, forKey: "voiceMuted") } }
+    /// Sesli bildirimlerin hangileri okunsun (SpeechGuide her cümlede bakar).
+    var voiceMode: VoiceMode { didSet { defaults.set(voiceMode.rawValue, forKey: "voiceMode") } }
 
     /// İlk açılış izin rehberi tamamlandı mı.
     var onboardingDone: Bool { didSet { defaults.set(onboardingDone, forKey: "onboardingDone") } }
@@ -84,6 +86,8 @@ final class SettingsStore {
         navShowFuel = UserDefaults.standard.object(forKey: "navShowFuel") as? Bool ?? false
         navShowSpeed = flag("navShowSpeed")
         navShowRadarButton = flag("navShowRadarButton")
+        navShowDetourButton = flag("navShowDetourButton")
+        navShowReportButton = flag("navShowReportButton")
         maneuverArrowPosition = UserDefaults.standard.string(forKey: "maneuverArrowPosition")
             .flatMap(ManeuverArrowPosition.init) ?? .left
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
@@ -94,7 +98,9 @@ final class SettingsStore {
         nightMode = UserDefaults.standard.string(forKey: "nightMode").flatMap(NightModeSetting.init)
             ?? (flag("autoNightMode") ? .auto : .system)
         onboardingDone = UserDefaults.standard.bool(forKey: "onboardingDone")
-        voiceMuted = UserDefaults.standard.bool(forKey: "voiceMuted")
+        // Eski "sesi kapat" düğmesi kapalıysa sessizle başla.
+        voiceMode = UserDefaults.standard.string(forKey: "voiceMode").flatMap(VoiceMode.init)
+            ?? (UserDefaults.standard.bool(forKey: "voiceMuted") ? .silent : .all)
         autoParking = flag("autoParking")
     }
 
