@@ -177,6 +177,7 @@ object NavigationManager {
         stops = emptyList()
         alternatives = emptyList()
         SpeedMonitor.reset()
+        HazardMonitor.reset()
         Trips.finish()?.let { if (!it.walking) Vehicles.addDistance(it.distance) }
         if (wasNavigating) {
             context.stopService(Intent(context, NavigationService::class.java))
@@ -191,7 +192,10 @@ object NavigationManager {
 
     private fun begin(route: NavRoute, intro: String) {
         this.route = route
-        if (!isWalking) SpeedMonitor.prepare(route)
+        if (!isWalking) {
+            SpeedMonitor.prepare(route)
+            HazardMonitor.prepare(route)
+        }
         // İlk adım başlangıç noktasıdır ("... yönünde ilerleyin").
         upcomingIndex = if (route.steps.size > 1) 1 else 0
         val step = route.steps[upcomingIndex]
@@ -277,6 +281,7 @@ object NavigationManager {
 
         if (!isWalking) {
             SpeedMonitor.update(location)
+            HazardMonitor.update(location)
             checkBreak(location)
         }
         Trips.add(location)

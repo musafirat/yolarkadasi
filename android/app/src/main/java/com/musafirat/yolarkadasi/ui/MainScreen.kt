@@ -239,7 +239,10 @@ fun MainScreen() {
             SearchBox(onPick = { navSearch = false; waypointCandidate = it }, onMenu = null,
                 Modifier.align(Alignment.TopCenter), autoFocus = true, onDismiss = { navSearch = false })
         } else if (nav.isNavigating) {
-            ManeuverBanner(Modifier.align(Alignment.TopCenter))
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                ManeuverBanner()
+                HazardBanner()
+            }
         } else if (nav.route == null) {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
                 Modifier.align(Alignment.TopCenter),

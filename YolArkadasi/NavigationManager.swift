@@ -181,6 +181,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         drivingSince = nil
         liveEstimate = nil
         SpeedMonitor.shared.reset()
+        HazardMonitor.shared.reset()
         TripRecorder.shared.finish()
         LiveActivityController.shared.end()
         onChange?()
@@ -220,6 +221,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         lastEstimateRefresh = Date()
         if !isWalking {
             Task { await SpeedMonitor.shared.prepare(for: route) }
+            HazardMonitor.shared.prepare(for: route)
         }
         // İlk adım genelde boş talimatlı başlangıç noktasıdır.
         upcomingIndex = route.steps.count > 1 ? 1 : 0
@@ -282,6 +284,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         guard isNavigating, let route, upcomingIndex < route.steps.count else { return }
         if !isWalking {
             SpeedMonitor.shared.update(location)
+            HazardMonitor.shared.update(location)
             checkBreak(location)
         }
         TripRecorder.shared.add(location)

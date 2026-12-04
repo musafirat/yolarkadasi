@@ -8,6 +8,8 @@ enum Overpass {
         let tags: [String: String]?
         /// "out geom" ile yolların köşe noktaları.
         let geometry: [Point]?
+        /// "out center" ile alanların (ör. okul) orta noktası.
+        let center: Point?
     }
 
     struct Point: Decodable {
