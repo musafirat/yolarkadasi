@@ -88,6 +88,44 @@ struct SpeedLimitTests {
         #expect(SpeedMonitor.parseLimit(nil) == nil)
         #expect(SpeedMonitor.parseLimit("none") == nil)
     }
+
+    // Kuzey-güney giden bir yol ve onu dik kesen doğu-batı yolu.
+    private let northSouth = SpeedMonitor.Road(
+        tags: ["highway": "primary", "maxspeed:forward": "70", "maxspeed:backward": "50"],
+        points: [.init(latitude: 41.000, longitude: 29.000), .init(latitude: 41.010, longitude: 29.000)])
+    private let eastWest = SpeedMonitor.Road(
+        tags: ["highway": "residential"],
+        points: [.init(latitude: 41.005, longitude: 28.995), .init(latitude: 41.005, longitude: 29.005)])
+
+    @Test func picksRoadMatchingHeadingAtCrossing() {
+        let crossing = CLLocationCoordinate2D(latitude: 41.005, longitude: 29.0001)
+        let north = SpeedMonitor.limit(on: [eastWest, northSouth], at: crossing, course: 0, urban: false)
+        #expect(north == .init(kmh: 70, isEstimate: false))
+        let south = SpeedMonitor.limit(on: [eastWest, northSouth], at: crossing, course: 180, urban: false)
+        #expect(south == .init(kmh: 50, isEstimate: false))
+        let east = SpeedMonitor.limit(on: [northSouth, eastWest], at: crossing, course: 90, urban: false)
+        #expect(east == .init(kmh: 50, isEstimate: true))
+    }
+
+    @Test func noRoadNearby() {
+        let far = CLLocationCoordinate2D(latitude: 41.02, longitude: 29.02)
+        #expect(SpeedMonitor.limit(on: [northSouth], at: far, course: nil, urban: false) == nil)
+    }
+
+    @Test func legalCategoryTags() {
+        #expect(SpeedMonitor.postedLimit(["maxspeed:type": "TR:rural"], forward: nil) == 90)
+        #expect(SpeedMonitor.postedLimit(["zone:maxspeed": "TR:30"], forward: true) == 30)
+        #expect(SpeedMonitor.postedLimit(["maxspeed": "82", "maxspeed:forward": "60"], forward: nil) == 82)
+    }
+
+    @Test func estimatesByRoadType() {
+        #expect(SpeedMonitor.estimatedLimit(["highway": "motorway"], urban: true) == 120)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "trunk", "oneway": "yes"], urban: false) == 110)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "trunk", "oneway": "yes"], urban: true) == 50)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "secondary"], urban: false) == 90)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "residential"], urban: false) == 50)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "service"], urban: false) == nil)
+    }
 }
 
 @MainActor
@@ -248,5 +286,168 @@ struct BackupFormatTests {
         #expect(doc.sections.trips?.data.first?.maxSpeedKmh == 80)
         #expect(doc.sections.favorites?.data.work?.lat == 41)
         #expect(doc.sections.vehicles == nil)
+    }
+}
+
+struct RouteLearningTests {
+    /// (0,0)'dan kuzeye düz giden yol; `bulge` > 0 ise ortası doğuya kayar (başka sokak).
+    private func line(bulge: Double = 0, points: Int = 40) -> [CLLocationCoordinate2D] {
+        (0..<points).map { i in
+            let middle = i > points / 4 && i < points * 3 / 4
+            return CLLocationCoordinate2D(latitude: 41 + Double(i) * 0.0005, longitude: 29 + (middle ? bulge : 0))
+        }
+    }
+
+    @Test func sameRoadIsSame() {
+        #expect(RouteLearning.isSame(line(), line()))
+        // 30 m'lik GPS kayması aynı yol sayılır.
+        #expect(RouteLearning.isSame(line(), line(bulge: 0.0003)))
+    }
+
+    @Test func otherStreetIsDifferent() {
+        #expect(!RouteLearning.isSame(line(), line(bulge: 0.01)))
+    }
+
+    @Test func habitualNeedsTwoMatchingTrips() {
+        #expect(RouteLearning.habitual([line(bulge: 0.01)]) == nil)
+        #expect(RouteLearning.habitual([line(), line(bulge: 0.01)]) == nil)
+        // En yeni iki yolculuk aynı yoldan: en yenisi döner.
+        #expect(RouteLearning.habitual([line(bulge: 0.01), line(bulge: 0.01), line()]) == 0)
+        #expect(RouteLearning.habitual([line(), line(bulge: 0.01), line(bulge: 0.01)]) == 1)
+    }
+
+    @Test func detourPeakIsOnTheOtherStreet() {
+        let track = line(bulge: 0.01)
+        let vias = RouteLearning.detours(of: track, from: line())
+        #expect(vias.count == 1)
+        #expect(abs(track[vias[0]].longitude - 29.01) < 0.000001)
+        #expect(RouteLearning.detours(of: line(), from: line()).isEmpty)
+    }
+
+    @Test func sampleKeepsEndsAndLimit() {
+        let points = line(points: 200)
+        let sampled = RouteLearning.sample(points, spacing: 10, limit: 50)
+        #expect(sampled.count == 50)
+        #expect(sampled.first?.latitude == points.first?.latitude)
+        #expect(sampled.last?.latitude == points.last?.latitude)
+    }
+}
+
+struct VoicePolicyTests {
+    @Test func modesFilterKinds() {
+        #expect(VoiceMode.all.allows(.warning))
+        #expect(VoiceMode.all.allows(.earlyCall))
+        #expect(!VoiceMode.directions.allows(.warning))
+        #expect(VoiceMode.directions.allows(.finalCall(critical: false)))
+        #expect(VoiceMode.warnings.allows(.warning))
+        #expect(!VoiceMode.warnings.allows(.earlyCall))
+        #expect(!VoiceMode.warnings.allows(.route))
+        #expect(!VoiceMode.critical.allows(.earlyCall))
+        #expect(!VoiceMode.critical.allows(.finalCall(critical: false)))
+        #expect(VoiceMode.critical.allows(.finalCall(critical: true)))
+        #expect(!VoiceMode.critical.allows(.warning))
+        #expect(!VoiceMode.silent.allows(.feedback))
+        #expect(VoiceMode.warnings.allows(.feedback))
+    }
+
+    @Test func sameSentenceNotRepeatedTooSoon() {
+        var filter = RepeatFilter()
+        let start = Date()
+        let first = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start)
+        let repeated = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60))
+        let other = filter.shouldSpeak("Hız sınırı 70. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60))
+        let later = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(130))
+        let feedback1 = filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start)
+        let feedback2 = filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start)
+        #expect(first)
+        #expect(!repeated)
+        #expect(other)
+        #expect(later)
+        #expect(feedback1 && feedback2)
+    }
+}
+
+struct ManeuverTests {
+    private func kind(_ text: String, _ angle: Double? = nil) -> ManeuverKind {
+        Maneuver.classify(text, angle: angle, isLast: false).kind
+    }
+
+    @Test func turnsFromText() {
+        #expect(kind("Sağa dönün, Atatürk Caddesi", 88) == .right)
+        #expect(kind("Sola dönün", -92) == .left)
+        #expect(kind("Turn left onto Main St", -95) == .left)
+        #expect(kind("Hafif sağa dönün", 30) == .slightRight)
+        #expect(kind("Sağa dönün", 140) == .sharpRight)
+    }
+
+    @Test func streetNamesDoNotPickSide() {
+        // "Sağlık" sokak adı "sağ" sayılmamalı; açıdan sola dönüş bulunmalı.
+        #expect(kind("Sağlık Sokağı'na dönün", -85) == .left)
+    }
+
+    @Test func forksAndExits() {
+        #expect(kind("Solda kalın", -12) == .keepLeft)
+        #expect(kind("Keep right at the fork", 10) == .keepRight)
+        #expect(kind("Sağdan devam edin", 15) == .keepRight)
+        #expect(kind("Ankara çıkışını kullanın", 25) == .exitRight)
+        #expect(kind("Take exit 12 on the left", -20) == .exitLeft)
+    }
+
+    @Test func roundaboutExitNumber() {
+        let m = Maneuver.classify("Döner kavşakta 2. çıkıştan çıkın", angle: 40, isLast: false)
+        #expect(m.kind == .roundabout)
+        #expect(m.exit == 2)
+        #expect(Maneuver.classify("At the roundabout, take the third exit", angle: nil, isLast: false).exit == 3)
+    }
+
+    @Test func geometryFallbackAndArrival() {
+        #expect(kind("Devam edin", 3) == .straight)
+        #expect(kind("", -100) == .left)
+        #expect(kind("", 175) == .uTurn)
+        #expect(Maneuver.classify("Hedef sağda", angle: 10, isLast: true).kind == .arrive)
+    }
+
+    @Test func turnAngleSign() throws {
+        // Kuzeye gidip doğuya (sağa) dönen yol.
+        let points = [
+            CLLocationCoordinate2D(latitude: 41.0000, longitude: 29.0000),
+            CLLocationCoordinate2D(latitude: 41.0005, longitude: 29.0000),
+            CLLocationCoordinate2D(latitude: 41.0005, longitude: 29.0007),
+        ]
+        let angle = try #require(Maneuver.turnAngle(points, at: 1))
+        #expect(abs(angle - 90) < 5)
+    }
+}
+
+struct RouteProgressTests {
+    /// Kuzeye düz giden, 11 noktalı (~111 m arayla) bir rota; manevralar 0., 5. ve 10. noktada.
+    private func straightRoute() throws -> NavRoute {
+        let latitudes = (0...10).map { 41.0 + Double($0) * 0.001 }
+        let step = { (i: Int, text: String) in
+            "{\"instructions\":\"\(text)\",\"distance\":555,\"startLatitude\":\(latitudes[i]),\"startLongitude\":29.0}"
+        }
+        let json = """
+        {"name":"Test","distance":1110,"expectedTravelTime":120,"isWalking":false,
+         "steps":[\(step(0, "")),\(step(5, "Sola dönün")),\(step(10, "Hedef"))],
+         "latitudes":\(latitudes),"longitudes":\(Array(repeating: 29.0, count: 11))}
+        """
+        return try JSONDecoder().decode(NavRoute.self, from: Data(json.utf8))
+    }
+
+    @Test func stepStartsOnPolyline() throws {
+        #expect(try straightRoute().stepPointIndices == [0, 5, 10])
+    }
+
+    @Test func findsSegmentAhead() throws {
+        let route = try straightRoute()
+        // 6. ile 7. nokta arasında, yoldan ~10 m yanda.
+        let here = CLLocation(latitude: 41.0065, longitude: 29.00012)
+        #expect(route.segment(near: here, from: 0, tolerance: 25) == 6)
+    }
+
+    @Test func noSegmentWhenOffRoute() throws {
+        let route = try straightRoute()
+        let far = CLLocation(latitude: 41.0065, longitude: 29.01)
+        #expect(route.segment(near: far, from: 0, tolerance: 25) == nil)
     }
 }

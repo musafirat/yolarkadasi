@@ -63,7 +63,7 @@ struct MenuView: View {
                 } header: {
                     Text("Rota tercihleri")
                 } footer: {
-                    Text("Yeni hesaplanan rotalarda geçerli. Önizlemede 3'e kadar alternatif rota gösterilir.")
+                    Text("Yeni hesaplanan rotalarda geçerli. Önizlemede 3'e kadar alternatif rota gösterilir. Aynı yere aynı yoldan iki kez gidince o yol \"Tercih ettiğiniz rota\" olarak önerilir; sürülen yollar yalnızca telefonda tutulur.")
                 }
                 Section {
                     NavigationScreenToggles()
@@ -165,9 +165,24 @@ struct NavigationScreenToggles: View {
     @Bindable private var settings = SettingsStore.shared
 
     var body: some View {
+        Picker("Sesli bildirim", selection: $settings.voiceMode) {
+            ForEach(VoiceMode.allCases) { mode in
+                VStack(alignment: .leading) {
+                    Text(mode.title)
+                    Text(mode.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                .tag(mode)
+            }
+        }
+        .pickerStyle(.navigationLink)
         Toggle("Tahmini yakıt ve maliyet", isOn: $settings.navShowFuel)
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
+        Toggle("Alternatif rota düğmesi", isOn: $settings.navShowDetourButton)
+        Toggle("İhbar düğmesi (trafik, polis, kaza)", isOn: $settings.navShowReportButton)
+        Picker("Kavşak yön oku", selection: $settings.maneuverArrowPosition) {
+            ForEach(ManeuverArrowPosition.allCases) { Text($0.title).tag($0) }
+        }
         Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
         Picker("Gece modu", selection: $settings.nightMode) {
             ForEach(NightModeSetting.allCases) { Text($0.title).tag($0) }
@@ -189,7 +204,17 @@ struct RoutePreferenceToggles: View {
     var body: some View {
         Toggle("Ücretli yollardan kaçın", isOn: $settings.avoidTolls)
         Toggle("Otoyollardan kaçın", isOn: $settings.avoidHighways)
+        Toggle("Sık gittiğim yolu öğren", isOn: $settings.learnRoutes)
+        if !PreferredRoutes.shared.isEmpty || cleared {
+            Button("Öğrenilen yolları sil", role: .destructive) {
+                PreferredRoutes.shared.clear()
+                cleared = true
+            }
+            .disabled(cleared)
+        }
     }
+
+    @State private var cleared = false
 }
 
 /// Öneri özelliklerinin aç/kapa düğmeleri.

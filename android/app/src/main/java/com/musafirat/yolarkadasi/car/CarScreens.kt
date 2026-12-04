@@ -61,7 +61,9 @@ class CarNavScreen(carContext: CarContext) : Screen(carContext) {
             strip.addAction(Action.Builder().setTitle("Bitir").setOnClickListener { nav.end() }.build())
             val step = nav.upcomingStep
             if (step != null) {
-                val maneuver = Maneuver.Builder(maneuverType(step.turn))
+                val type = maneuverType(step.turn, step.roundaboutExit)
+                val maneuver = Maneuver.Builder(type)
+                    .apply { if (type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW) setRoundaboutExitNumber(step.roundaboutExit) }
                     .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, turnIcon(step.turn))).build())
                     .build()
                 builder.setNavigationInfo(
@@ -91,12 +93,23 @@ class CarNavScreen(carContext: CarContext) : Screen(carContext) {
         return builder.setActionStrip(strip.build()).build()
     }
 
-    private fun maneuverType(turn: NavRoute.Turn) = when (turn) {
+    private fun maneuverType(turn: NavRoute.Turn, roundaboutExit: Int) = when (turn) {
         NavRoute.Turn.Left -> Maneuver.TYPE_TURN_NORMAL_LEFT
         NavRoute.Turn.Right -> Maneuver.TYPE_TURN_NORMAL_RIGHT
+        NavRoute.Turn.SlightLeft -> Maneuver.TYPE_TURN_SLIGHT_LEFT
+        NavRoute.Turn.SlightRight -> Maneuver.TYPE_TURN_SLIGHT_RIGHT
+        NavRoute.Turn.SharpLeft -> Maneuver.TYPE_TURN_SHARP_LEFT
+        NavRoute.Turn.SharpRight -> Maneuver.TYPE_TURN_SHARP_RIGHT
+        NavRoute.Turn.KeepLeft -> Maneuver.TYPE_KEEP_LEFT
+        NavRoute.Turn.KeepRight -> Maneuver.TYPE_KEEP_RIGHT
+        NavRoute.Turn.ExitLeft -> Maneuver.TYPE_OFF_RAMP_NORMAL_LEFT
+        NavRoute.Turn.ExitRight -> Maneuver.TYPE_OFF_RAMP_NORMAL_RIGHT
         NavRoute.Turn.UTurn -> Maneuver.TYPE_U_TURN_LEFT
         NavRoute.Turn.Arrive -> Maneuver.TYPE_DESTINATION
-        else -> Maneuver.TYPE_STRAIGHT
+        // Türkiye'de sağdan trafik: döner kavşak saat yönünün tersine.
+        NavRoute.Turn.Roundabout ->
+            if (roundaboutExit > 0) Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW else Maneuver.TYPE_ROUNDABOUT_ENTER_CCW
+        NavRoute.Turn.Straight -> Maneuver.TYPE_STRAIGHT
     }
 }
 

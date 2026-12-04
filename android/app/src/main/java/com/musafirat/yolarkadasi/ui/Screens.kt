@@ -53,7 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.PreferredRoutes
 import com.musafirat.yolarkadasi.store.Settings
+import com.musafirat.yolarkadasi.nav.VoiceMode
+import androidx.compose.material3.RadioButton
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
@@ -185,10 +188,23 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Rota")
             Toggle("Ücretli yollardan kaçın", Settings.avoidTolls)
             Toggle("Otoyollardan kaçın", Settings.avoidHighways)
+            Toggle("Sık gittiğim yolu öğren", Settings.learnRoutes)
+            Text("Aynı yere aynı yoldan iki kez gidince o yol \"Tercih ettiğiniz rota\" olarak önerilir. " +
+                "Sürülen yollar yalnızca telefonda tutulur.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp))
+            var cleared by remember { mutableStateOf(PreferredRoutes.isEmpty) }
+            TextButton(onClick = { PreferredRoutes.clear(); cleared = true }, enabled = !cleared,
+                modifier = Modifier.padding(horizontal = 8.dp)) { Text("Öğrenilen yolları sil") }
+            SectionTitle("Sesli bildirim")
+            VoiceModeOptions()
             SectionTitle("Yönlendirme ekranı")
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
+            Toggle("Alternatif rota düğmesi", Settings.navShowDetourButton)
+            Toggle("İhbar düğmesi (trafik, polis, kaza)", Settings.navShowReportButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            ManeuverPositionPicker()
             SectionTitle("Kendi sunucum")
             OwnServerSettings()
             SectionTitle("Sürüş")
@@ -300,6 +316,23 @@ private fun ParkingToggle() {
                 ParkingDetector.stop(context)
             }
         })
+    }
+}
+
+@Composable
+private fun VoiceModeOptions() {
+    VoiceMode.entries.forEach { mode ->
+        Row(
+            Modifier.fillMaxWidth().clickable { Settings.voiceMode = mode }.padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(mode.title)
+                Text(mode.detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            RadioButton(selected = Settings.voiceMode == mode, onClick = { Settings.voiceMode = mode })
+        }
     }
 }
 

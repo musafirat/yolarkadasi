@@ -57,6 +57,12 @@ Android'de Ayarlar > Kendi sunucum > "Yedekle ve eşitle". Bir cihazda kod oluş
 İlk bağlanışta iki cihazdaki kayıtlar birleşir; sonra her bölümde en son değiştiren cihaz kazanır.
 Yedeği ayrıca saklamak için: `docker compose cp relay:/data/yedek ./yedek-kopya`.
 
+## Yol ihbarları (trafik, polis, kaza)
+Yönlendirme ekranındaki sarı ünlem düğmesiyle gönderilir, Canlı konum ile aynı adresi ve TOKEN'ı kullanır.
+Bir ihbar **en az 3 farklı cihaz** aynı türü 300 m içinde bildirince diğer kullanıcılara gösterilir.
+Aynı cihazın tekrar bildirmesi sayılmaz. Bildirimler bellekte tutulur ve kendiliğinden silinir:
+trafik 30 dk, kaza 45 dk, polis 60 dk. Ek kurulum gerekmez.
+
 ## Docker'sız
 Node 18+ yeterli: `TOKEN=... PORT=8080 node server.js`. iPhone düz `http` adresine bağlanmaz,
 önüne HTTPS veren bir ters vekil (Caddy, nginx) koy.

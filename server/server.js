@@ -8,11 +8,13 @@
 // GET    /health       → "ok"
 // GET/PUT /yedek/:kod   → yedekleme ve eşitleme (bkz. yedek.js)
 // GET    /stil/:ad     → OpenFreeMap stili (liberty, dark…), karoları bu sunucudaki /tiles'tan alacak şekilde
+// POST   /ihbar        → trafik/polis/kaza bildirimi; GET /ihbar?lat&lon → en az 3 cihazın onayladıkları (ihbar.js)
 //
 // TOKEN ortam değişkeni verilirse her istekte "Authorization: Bearer <TOKEN>" beklenir.
 
 const http = require('http');
 const { handleBackup } = require('./yedek');
+const ihbar = require('./ihbar');
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.TOKEN || '';
@@ -99,6 +101,7 @@ function handle(req, res) {
   if (TOKEN && req.headers.authorization !== `Bearer ${TOKEN}`) return send(res, 401, { error: 'yetkisiz' });
 
   if (handleBackup(req, res, url, send)) return;
+  if (url.pathname === '/ihbar') return handleIhbar(req, res, url);
 
   const [, r, code, member, extra] = url.pathname.split('/');
   if (r !== 'r' || !CODE.test(code || '') || extra !== undefined) return send(res, 404, { error: 'yok' });
@@ -149,6 +152,29 @@ function handle(req, res) {
   }
 
   send(res, 405, { error: 'yöntem' });
+}
+
+function handleIhbar(req, res, url) {
+  if (req.method === 'GET') {
+    const lat = Number(url.searchParams.get('lat'));
+    const lon = Number(url.searchParams.get('lon'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return send(res, 400, { error: 'konum' });
+    return send(res, 200, { ihbarlar: ihbar.onaylananlar({ lat, lon }), esik: ihbar.ESIK });
+  }
+  if (req.method !== 'POST') return send(res, 405, { error: 'yöntem' });
+  let size = 0;
+  const chunks = [];
+  req.on('data', (c) => {
+    size += c.length;
+    if (size > 1024) req.destroy();
+    else chunks.push(c);
+  });
+  req.on('end', () => {
+    let data;
+    try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res, 400, { error: 'json' }); }
+    if (!data || !ihbar.bildir(data)) return send(res, 400, { error: 'ihbar' });
+    send(res, 200, { ok: true });
+  });
 }
 
 if (require.main === module) {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import com.musafirat.yolarkadasi.nav.VoiceMode
 
 /** Kullanıcı ayarları. Her biri Compose durumu olarak okunur, değişince telefona yazılır. */
 object Settings {
@@ -22,6 +23,8 @@ object Settings {
     // Rota tercihleri (varsayılan kapalı).
     val avoidTolls = Flag("avoidTolls", false)
     val avoidHighways = Flag("avoidHighways", false)
+    /** Sık gidilen yerlere hangi yoldan gidildiğini öğrenip "Tercih ettiğiniz rota" olarak öner. */
+    val learnRoutes = Flag("learnRoutes", true)
 
     /** Aynı yere ikinci kez gidince "sık kullanılanlara ekleyeyim mi?" sorusu. */
     val suggestFavorites = Flag("suggestFavorites", true)
@@ -45,8 +48,35 @@ object Settings {
     // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).
     val navShowSpeed = Flag("navShowSpeed", true)
     val navShowRadarButton = Flag("navShowRadarButton", true)
+    val navShowDetourButton = Flag("navShowDetourButton", true)
+    val navShowReportButton = Flag("navShowReportButton", true)
     /** Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı. */
     val navShowFuel = Flag("navShowFuel", false)
+
+    private var voiceModeState: MutableState<VoiceMode>? = null
+    /** Sesli bildirimlerin hangileri okunsun (SpeechGuide her cümlede bakar). */
+    var voiceMode: VoiceMode
+        get() = (voiceModeState ?: mutableStateOf(
+            prefs.getString("voiceMode", null)?.let { name -> VoiceMode.entries.firstOrNull { it.name == name } }
+                ?: VoiceMode.All
+        ).also { voiceModeState = it }).value
+        set(v) {
+            (voiceModeState ?: mutableStateOf(v).also { voiceModeState = it }).value = v
+            prefs.edit().putString("voiceMode", v.name).apply()
+        }
+
+    /** Kavşak/çatal yön okunun yeri: "left", "center", "right" ya da "banner" (yalnızca başlıkta küçük). */
+    val maneuverArrowPosition = Option("maneuverArrowPosition", "left")
+
+    class Option(private val key: String, private val default: String) {
+        private var state: MutableState<String>? = null
+        var value: String
+            get() = (state ?: mutableStateOf(prefs.getString(key, default) ?: default).also { state = it }).value
+            set(v) {
+                (state ?: mutableStateOf(v).also { state = it }).value = v
+                prefs.edit().putString(key, v).apply()
+            }
+    }
 
     val defaultFuelBrands = listOf(
         "Opet", "Shell", "Petrol Ofisi", "BP", "TotalEnergies", "Aytemiz", "Lukoil",

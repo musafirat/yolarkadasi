@@ -37,6 +37,33 @@ object Geo {
         return best
     }
 
+    /**
+     * Noktanın çizginin hangi parçası (i → i+1) üstünde olduğu. `from` parçasından ileriye bakılır,
+     * `tolerance` metreden yakın ilk parça grubunun en yakını seçilir; böylece rota kendine yaklaşsa da geri atlamaz.
+     */
+    fun segmentNear(lat: Double, lon: Double, points: List<Pair<Double, Double>>, from: Int, tolerance: Double): Int? {
+        val k = cos(Math.toRadians(lat)) * METERS_PER_DEGREE
+        var best: Int? = null
+        var bestDistance = Double.MAX_VALUE
+        for (i in max(0, from) until points.size - 1) {
+            val ax = (points[i].second - lon) * k
+            val ay = (points[i].first - lat) * METERS_PER_DEGREE
+            val dx = (points[i + 1].second - lon) * k - ax
+            val dy = (points[i + 1].first - lat) * METERS_PER_DEGREE - ay
+            val lengthSquared = dx * dx + dy * dy
+            val t = if (lengthSquared > 0) min(max(-(ax * dx + ay * dy) / lengthSquared, 0.0), 1.0) else 0.0
+            val px = ax + t * dx
+            val py = ay + t * dy
+            val d = sqrt(px * px + py * py)
+            if (d <= tolerance) {
+                if (d < bestDistance) { best = i; bestDistance = d }
+            } else if (best != null) {
+                break
+            }
+        }
+        return best
+    }
+
     /** Çizgiden örnek noktalar: aralarında yaklaşık `spacing` metre, en fazla `limit` tane. */
     fun samplePoints(points: List<Pair<Double, Double>>, spacing: Double, limit: Int): List<Pair<Double, Double>> {
         val result = mutableListOf<Pair<Double, Double>>()

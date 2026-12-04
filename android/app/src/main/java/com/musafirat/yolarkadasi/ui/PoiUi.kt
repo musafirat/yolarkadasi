@@ -1,7 +1,6 @@
 package com.musafirat.yolarkadasi.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,26 +137,42 @@ fun PoiScreen(kind: PoiKind, onPick: (Place) -> Unit, onBack: () -> Unit) {
     }
 }
 
-/** Hız göstergesi ve (biliniyorsa) hız sınırı levhası. */
+/**
+ * Hız göstergesi: solda hız sınırı levhası (beyaz daire, kırmızı halka), sağda anlık hız.
+ * Sınır aşılınca arka plan kırmızı olur. Tahmini sınırda halka kesik çizgilidir.
+ * Sınır bilinmiyorsa yalnızca anlık hız görünür.
+ */
 @Composable
 fun SpeedBadge(modifier: Modifier = Modifier) {
+    val limit = SpeedMonitor.limitKmh
+    val estimate = SpeedMonitor.limitIsEstimate
     val over = SpeedMonitor.isOverLimit
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SpeedMonitor.limitKmh?.let { limit ->
+    val red = Color(0xFFD32F2F)
+    val textColor = if (over) Color.White else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier.shadow(2.dp, CircleShape)
+            .background(if (over) red else MaterialTheme.colorScheme.surface, CircleShape)
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (limit != null) {
             Box(
-                Modifier.size(48.dp).background(Color.White, CircleShape).border(5.dp, Color(0xFFD32F2F), CircleShape),
+                Modifier.size(46.dp).background(Color.White, CircleShape).drawBehind {
+                    val width = 5.dp.toPx()
+                    drawCircle(red, radius = (size.minDimension - width) / 2, style = Stroke(
+                        width, pathEffect = if (estimate) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null,
+                    ))
+                },
                 contentAlignment = Alignment.Center,
             ) { Text("$limit", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
         }
-        Box(
-            Modifier.size(60.dp).background(if (over) Color(0xFFD32F2F) else MaterialTheme.colorScheme.surface, CircleShape),
-            contentAlignment = Alignment.Center,
+        Column(
+            Modifier.padding(start = if (limit == null) 10.dp else 0.dp, end = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${SpeedMonitor.speedKmh}", fontWeight = FontWeight.Bold, fontSize = 22.sp,
-                    color = if (over) Color.White else MaterialTheme.colorScheme.onSurface)
-                Text("km/s", fontSize = 10.sp, color = if (over) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text("${SpeedMonitor.speedKmh}", fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp, color = textColor)
+            Text("km/s", fontSize = 10.sp, lineHeight = 12.sp, color = textColor)
         }
     }
 }
