@@ -39,6 +39,8 @@ final class SettingsStore {
 
     /// 2 saatten uzun sürüşte mola önerisi.
     var breakReminder: Bool { didSet { defaults.set(breakReminder, forKey: "breakReminder") } }
+    /// Uygulama açıkken ekran kararmasın (kapalıysa yalnızca yönlendirmede).
+    var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: "keepScreenOn") } }
     /// Tema: gün batımına göre otomatik, hep koyu, hep açık ya da telefonun ayarı.
     var nightMode: NightModeSetting {
         didSet {
@@ -81,6 +83,7 @@ final class SettingsStore {
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")
+        keepScreenOn = flag("keepScreenOn")
         // Eski "Gün batımında gece modu" anahtarı kapalıysa telefonun ayarıyla başla.
         nightMode = UserDefaults.standard.string(forKey: "nightMode").flatMap(NightModeSetting.init)
             ?? (flag("autoNightMode") ? .auto : .system)

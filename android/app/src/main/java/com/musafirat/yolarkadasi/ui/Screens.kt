@@ -181,6 +181,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Sürüş")
             Toggle("2 saatte bir mola öner", Settings.breakReminder)
             Toggle("Gün batımından sonra gece modu", Settings.autoNightMode)
+            Toggle("Uygulama açıkken ekranı kapatma", Settings.keepScreenOn)
             SectionTitle("Akaryakıt markaları")
             ChoiceEditor(Settings.fuelBrands, "Marka ekle")
             SectionTitle("Otopark işletmecileri")

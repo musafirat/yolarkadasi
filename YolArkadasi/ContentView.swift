@@ -299,6 +299,10 @@ struct ContentView: View {
             await suggestFrequentDestination()
             await refreshFuelPrices()
         }
+        .onChange(of: keepAwake, initial: true) { _, awake in
+            // Uygulama önplandayken ekran kararmasın; arka plana geçince telefonun ayarı geçerli.
+            UIApplication.shared.isIdleTimerDisabled = awake
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task {
@@ -311,6 +315,10 @@ struct ContentView: View {
             results = []
             completer.update(text, region: visibleRegion)
         }
+    }
+
+    private var keepAwake: Bool {
+        scenePhase == .active && (SettingsStore.shared.keepScreenOn || nav.isNavigating)
     }
 
     // MARK: - Yer seçimi

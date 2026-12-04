@@ -146,9 +146,11 @@ fun MainScreen() {
         }
     }
 
-    // Yönlendirme sürerken ekran kapanmasın.
+    // Uygulama açıkken (ayar kapalıysa yalnızca yönlendirmede) ekran kapanmasın.
+    // keepScreenOn yalnızca pencere görünürken geçerli; arka planda telefonun ayarı işler.
     val view = LocalView.current
-    LaunchedEffect(nav.isNavigating) { view.keepScreenOn = nav.isNavigating }
+    val keepAwake = Settings.keepScreenOn.value || nav.isNavigating
+    LaunchedEffect(keepAwake) { view.keepScreenOn = keepAwake }
 
     fun preview(place: Place, walking: Boolean) {
         selected = place

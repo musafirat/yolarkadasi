@@ -38,6 +38,8 @@ object Settings {
     val showWeekendTourButton = Flag("showWeekendTourButton", true)
     /** Gün batımından sonra koyu harita ve tema; kapalıysa telefonun ayarı geçerli. */
     val autoNightMode = Flag("autoNightMode", true)
+    /** Uygulama açıkken ekran kararmasın (kapalıysa yalnızca yönlendirmede). */
+    val keepScreenOn = Flag("keepScreenOn", true)
     val parkingAsked = Flag("parkingAsked", false)
 
     // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).
