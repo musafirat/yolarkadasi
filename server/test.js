@@ -108,3 +108,13 @@ test('ihbar süresi dolunca silinir', () => {
   assert.equal(ihbar.onaylananlar({ lat: 41, lon: 29 }, t0 + 31 * 60000).length, 0);
   ihbar.sifirla();
 });
+
+test('rota sayfası uygulama bağlantısı verir, kötü girdiyi reddeder', () => withServer(async (base) => {
+  const r = await fetch(`${base}/rota?ad=${encodeURIComponent('Kadıköy <b>')}&hedef=40.99,29.03&ara=41.01,28.97&yuru=1`);
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.ok(html.includes('yolarkadasi://rota?ad=Kad%C4%B1k%C3%B6y%20%3Cb%3E&amp;hedef=40.99,29.03&amp;ara=41.01,28.97&amp;yuru=1'));
+  assert.ok(html.includes('Kadıköy &lt;b&gt;'));
+  assert.ok(!html.includes('<b>'));
+  assert.equal((await fetch(`${base}/rota?hedef=abc`)).status, 400);
+}));
