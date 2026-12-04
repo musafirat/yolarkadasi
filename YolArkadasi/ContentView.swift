@@ -64,6 +64,8 @@ struct ContentView: View {
                         .stroke(Color("BrandCyan"), lineWidth: 6)
                 }
             }
+            .safeAreaPadding(.top, nav.upcomingStep != nil && showsManeuverCard
+                             && settings.maneuverArrowPosition == .right ? 124 : 0)
             .mapControls {
                 MapUserLocationButton()
                 MapCompass()
@@ -84,6 +86,11 @@ struct ContentView: View {
             )
         }
         .overlay(alignment: .trailing) { zoomButtons }
+    }
+
+    /// Büyük yön oku haritanın üstünde mi (yoksa yalnızca başlıkta küçük mü).
+    private var showsManeuverCard: Bool {
+        settings.maneuverArrowPosition != .banner && !searchWhileNavigating
     }
 
     /// Yakınlaştır / uzaklaştır: sağ kenarda küçük dikey çift düğme.
@@ -118,6 +125,13 @@ struct ContentView: View {
     /// Harita, paneller ve sayfalar. (Derleyici tek uzun zincirde zorlandığı için gövde parçalara bölündü.)
     private var mainView: some View {
         mapLayer
+        .overlay(alignment: settings.maneuverArrowPosition.alignment) {
+            if let step = nav.upcomingStep, showsManeuverCard {
+                ManeuverCard(step: step, distance: nav.distanceToManeuver)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+            }
+        }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {
                 if let step = nav.upcomingStep {
@@ -829,8 +843,8 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if nav.isNavigating, let eta = nav.eta {
-                    Text("Varış \(eta.formatted(date: .omitted, time: .shortened)) · \(formattedDistance(nav.remainingDistance))")
+                if nav.isNavigating, let eta = nav.eta, let remaining = nav.remainingTime {
+                    Text("\(Text(formattedTime(remaining)).bold().foregroundStyle(.primary)) · Varış \(eta.formatted(date: .omitted, time: .shortened)) · \(formattedDistance(nav.remainingDistance))")
                         .foregroundStyle(.secondary)
                 } else {
                     Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime)) · Varış \(Date().addingTimeInterval(route.expectedTravelTime).formatted(date: .omitted, time: .shortened))")
@@ -982,6 +996,10 @@ struct ContentView: View {
 
     private func maneuverBanner(_ step: NavRoute.Step) -> some View {
         HStack(alignment: .top) {
+            if !showsManeuverCard {
+                ManeuverGlyph(maneuver: step.maneuver)
+                    .frame(width: 52, height: 52)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(formattedDistance(nav.distanceToManeuver))
                     .font(.title.bold())

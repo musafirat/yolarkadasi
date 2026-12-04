@@ -75,7 +75,6 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.NavRoute
 import com.musafirat.yolarkadasi.R
-import androidx.compose.ui.res.painterResource
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.nav.DepartureScheduler
@@ -242,7 +241,18 @@ fun MainScreen() {
             SearchBox(onPick = { navSearch = false; waypointCandidate = it }, onMenu = null,
                 Modifier.align(Alignment.TopCenter), autoFocus = true, onDismiss = { navSearch = false })
         } else if (nav.isNavigating) {
-            ManeuverBanner(Modifier.align(Alignment.TopCenter))
+            val position = Settings.maneuverArrowPosition.value
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                ManeuverBanner(showIcon = position == "banner")
+                val step = nav.upcomingStep
+                if (step != null && position != "banner") {
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = when (position) {
+                        "center" -> Alignment.TopCenter
+                        "right" -> Alignment.TopEnd
+                        else -> Alignment.TopStart
+                    }) { ManeuverCard(step, nav.distanceToManeuver) }
+                }
+            }
         } else if (nav.route == null) {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
                 Modifier.align(Alignment.TopCenter),
@@ -751,7 +761,7 @@ private fun StatusPanel(title: String, loading: Boolean, error: String?, onClose
 }
 
 @Composable
-private fun ManeuverBanner(modifier: Modifier = Modifier) {
+private fun ManeuverBanner(showIcon: Boolean, modifier: Modifier = Modifier) {
     val nav = NavigationManager
     val step = nav.upcomingStep ?: return
     Surface(
@@ -762,8 +772,10 @@ private fun ManeuverBanner(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(turnIcon(step.turn)), null, tint = Brand.Cyan, modifier = Modifier.size(52.dp))
-            Spacer(Modifier.width(14.dp))
+            if (showIcon) {
+                ManeuverGlyph(step.turn, step.roundaboutExit, Brand.Cyan, Modifier.size(52.dp))
+                Spacer(Modifier.width(14.dp))
+            }
             Column {
                 Text(Geo.short(nav.distanceToManeuver), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Brand.Cyan)
                 Text(step.instruction, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 3)
@@ -778,7 +790,8 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
     BottomCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(clock(nav.eta), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(clock(nav.eta) + (nav.remainingTime?.let { " · ${Geo.duration(it)}" } ?: ""),
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("${Geo.short(nav.remainingDistance)} · ${nav.destination?.name.orEmpty()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!nav.isWalking && Settings.navShowFuel.value) Vehicles.estimate(nav.remainingDistance)?.let {
@@ -823,8 +836,10 @@ fun BottomCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** Manevra ok simgesi (telefon ve araç ekranı). */
 fun turnIcon(turn: NavRoute.Turn): Int = when (turn) {
-    NavRoute.Turn.Left -> R.drawable.ic_turn_left
-    NavRoute.Turn.Right -> R.drawable.ic_turn_right
+    NavRoute.Turn.Left, NavRoute.Turn.SlightLeft, NavRoute.Turn.SharpLeft,
+    NavRoute.Turn.KeepLeft, NavRoute.Turn.ExitLeft -> R.drawable.ic_turn_left
+    NavRoute.Turn.Right, NavRoute.Turn.SlightRight, NavRoute.Turn.SharpRight,
+    NavRoute.Turn.KeepRight, NavRoute.Turn.ExitRight -> R.drawable.ic_turn_right
     NavRoute.Turn.UTurn -> R.drawable.ic_turn_uturn
     NavRoute.Turn.Roundabout -> R.drawable.ic_turn_roundabout
     NavRoute.Turn.Arrive -> R.drawable.ic_turn_arrive

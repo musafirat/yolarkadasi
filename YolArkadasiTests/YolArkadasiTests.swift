@@ -88,6 +88,44 @@ struct SpeedLimitTests {
         #expect(SpeedMonitor.parseLimit(nil) == nil)
         #expect(SpeedMonitor.parseLimit("none") == nil)
     }
+
+    // Kuzey-güney giden bir yol ve onu dik kesen doğu-batı yolu.
+    private let northSouth = SpeedMonitor.Road(
+        tags: ["highway": "primary", "maxspeed:forward": "70", "maxspeed:backward": "50"],
+        points: [.init(latitude: 41.000, longitude: 29.000), .init(latitude: 41.010, longitude: 29.000)])
+    private let eastWest = SpeedMonitor.Road(
+        tags: ["highway": "residential"],
+        points: [.init(latitude: 41.005, longitude: 28.995), .init(latitude: 41.005, longitude: 29.005)])
+
+    @Test func picksRoadMatchingHeadingAtCrossing() {
+        let crossing = CLLocationCoordinate2D(latitude: 41.005, longitude: 29.0001)
+        let north = SpeedMonitor.limit(on: [eastWest, northSouth], at: crossing, course: 0, urban: false)
+        #expect(north == .init(kmh: 70, isEstimate: false))
+        let south = SpeedMonitor.limit(on: [eastWest, northSouth], at: crossing, course: 180, urban: false)
+        #expect(south == .init(kmh: 50, isEstimate: false))
+        let east = SpeedMonitor.limit(on: [northSouth, eastWest], at: crossing, course: 90, urban: false)
+        #expect(east == .init(kmh: 50, isEstimate: true))
+    }
+
+    @Test func noRoadNearby() {
+        let far = CLLocationCoordinate2D(latitude: 41.02, longitude: 29.02)
+        #expect(SpeedMonitor.limit(on: [northSouth], at: far, course: nil, urban: false) == nil)
+    }
+
+    @Test func legalCategoryTags() {
+        #expect(SpeedMonitor.postedLimit(["maxspeed:type": "TR:rural"], forward: nil) == 90)
+        #expect(SpeedMonitor.postedLimit(["zone:maxspeed": "TR:30"], forward: true) == 30)
+        #expect(SpeedMonitor.postedLimit(["maxspeed": "82", "maxspeed:forward": "60"], forward: nil) == 82)
+    }
+
+    @Test func estimatesByRoadType() {
+        #expect(SpeedMonitor.estimatedLimit(["highway": "motorway"], urban: true) == 120)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "trunk", "oneway": "yes"], urban: false) == 110)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "trunk", "oneway": "yes"], urban: true) == 50)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "secondary"], urban: false) == 90)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "residential"], urban: false) == 50)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "service"], urban: false) == nil)
+    }
 }
 
 @MainActor
@@ -265,5 +303,57 @@ struct RouteLearningTests {
         #expect(sampled.count == 50)
         #expect(sampled.first?.latitude == points.first?.latitude)
         #expect(sampled.last?.latitude == points.last?.latitude)
+    }
+}
+
+struct ManeuverTests {
+    private func kind(_ text: String, _ angle: Double? = nil) -> ManeuverKind {
+        Maneuver.classify(text, angle: angle, isLast: false).kind
+    }
+
+    @Test func turnsFromText() {
+        #expect(kind("Sağa dönün, Atatürk Caddesi", 88) == .right)
+        #expect(kind("Sola dönün", -92) == .left)
+        #expect(kind("Turn left onto Main St", -95) == .left)
+        #expect(kind("Hafif sağa dönün", 30) == .slightRight)
+        #expect(kind("Sağa dönün", 140) == .sharpRight)
+    }
+
+    @Test func streetNamesDoNotPickSide() {
+        // "Sağlık" sokak adı "sağ" sayılmamalı; açıdan sola dönüş bulunmalı.
+        #expect(kind("Sağlık Sokağı'na dönün", -85) == .left)
+    }
+
+    @Test func forksAndExits() {
+        #expect(kind("Solda kalın", -12) == .keepLeft)
+        #expect(kind("Keep right at the fork", 10) == .keepRight)
+        #expect(kind("Sağdan devam edin", 15) == .keepRight)
+        #expect(kind("Ankara çıkışını kullanın", 25) == .exitRight)
+        #expect(kind("Take exit 12 on the left", -20) == .exitLeft)
+    }
+
+    @Test func roundaboutExitNumber() {
+        let m = Maneuver.classify("Döner kavşakta 2. çıkıştan çıkın", angle: 40, isLast: false)
+        #expect(m.kind == .roundabout)
+        #expect(m.exit == 2)
+        #expect(Maneuver.classify("At the roundabout, take the third exit", angle: nil, isLast: false).exit == 3)
+    }
+
+    @Test func geometryFallbackAndArrival() {
+        #expect(kind("Devam edin", 3) == .straight)
+        #expect(kind("", -100) == .left)
+        #expect(kind("", 175) == .uTurn)
+        #expect(Maneuver.classify("Hedef sağda", angle: 10, isLast: true).kind == .arrive)
+    }
+
+    @Test func turnAngleSign() throws {
+        // Kuzeye gidip doğuya (sağa) dönen yol.
+        let points = [
+            CLLocationCoordinate2D(latitude: 41.0000, longitude: 29.0000),
+            CLLocationCoordinate2D(latitude: 41.0005, longitude: 29.0000),
+            CLLocationCoordinate2D(latitude: 41.0005, longitude: 29.0007),
+        ]
+        let angle = try #require(Maneuver.turnAngle(points, at: 1))
+        #expect(abs(angle - 90) < 5)
     }
 }

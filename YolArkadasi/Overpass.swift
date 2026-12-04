@@ -6,6 +6,13 @@ enum Overpass {
         let lat: Double?
         let lon: Double?
         let tags: [String: String]?
+        /// "out geom" ile yolların köşe noktaları.
+        let geometry: [Point]?
+    }
+
+    struct Point: Decodable {
+        let lat: Double
+        let lon: Double
     }
 
     private struct Response: Decodable {

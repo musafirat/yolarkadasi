@@ -74,6 +74,7 @@ object Router {
                     latitude = start.first,
                     longitude = start.second,
                     type = type,
+                    roundaboutExit = maneuver.optInt("roundabout_exit_count"),
                 )
             }
             points += shape
