@@ -262,6 +262,40 @@ struct LiveShareTests {
     }
 }
 
+struct VoicePolicyTests {
+    @Test func modesFilterKinds() {
+        #expect(VoiceMode.all.allows(.warning))
+        #expect(VoiceMode.all.allows(.earlyCall))
+        #expect(!VoiceMode.directions.allows(.warning))
+        #expect(VoiceMode.directions.allows(.finalCall(critical: false)))
+        #expect(VoiceMode.warnings.allows(.warning))
+        #expect(!VoiceMode.warnings.allows(.earlyCall))
+        #expect(!VoiceMode.warnings.allows(.route))
+        #expect(!VoiceMode.critical.allows(.earlyCall))
+        #expect(!VoiceMode.critical.allows(.finalCall(critical: false)))
+        #expect(VoiceMode.critical.allows(.finalCall(critical: true)))
+        #expect(!VoiceMode.critical.allows(.warning))
+        #expect(!VoiceMode.silent.allows(.feedback))
+        #expect(VoiceMode.warnings.allows(.feedback))
+    }
+
+    @Test func sameSentenceNotRepeatedTooSoon() {
+        var filter = RepeatFilter()
+        let start = Date()
+        let first = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start)
+        let repeated = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60))
+        let other = filter.shouldSpeak("Hız sınırı 70. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60))
+        let later = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(130))
+        let feedback1 = filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start)
+        let feedback2 = filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start)
+        #expect(first)
+        #expect(!repeated)
+        #expect(other)
+        #expect(later)
+        #expect(feedback1 && feedback2)
+    }
+}
+
 struct ManeuverTests {
     private func kind(_ text: String, _ angle: Double? = nil) -> ManeuverKind {
         Maneuver.classify(text, angle: angle, isLast: false).kind

@@ -89,18 +89,17 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.requestWhenInUseAuthorization()
     }
 
-    func say(_ text: String) {
-        speech.speak(text)
+    /// Varsayılan tür kullanıcının dokunuşuna yanıttır; uyarılar `.warning` ile çağırmalı.
+    func say(_ text: String, kind: VoiceKind = .feedback) {
+        speech.speak(text, kind: kind)
     }
 
-    /// Sesli yönlendirmeyi aç/kapa. Kapatınca o an okunan cümle de susar.
-    func setMuted(_ muted: Bool) {
-        SettingsStore.shared.voiceMuted = muted
-        if muted {
-            speech.stop()
-        } else if let step = upcomingStep {
-            speech.speak("Sesli yönlendirme açık. \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
-        }
+    /// Sesli bildirim modunu değiştirir. Sessize alınca o an okunan cümle de susar.
+    func setVoiceMode(_ mode: VoiceMode) {
+        SettingsStore.shared.voiceMode = mode
+        speech.stop()
+        guard mode != .silent else { return }
+        speech.speak("Sesli bildirim: \(mode.title).", kind: .feedback)
     }
 
     // MARK: - Rota
@@ -229,7 +228,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.map { $0.distance(from: step.startLocation) } ?? step.distance
         announcedApproach = distanceToManeuver < approachDistance
-        speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
+        speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)",
+                     kind: callKind(for: step, final: announcedApproach))
         onChange?()
     }
 
@@ -240,7 +240,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         }
         guard stops.count > 1 else {
             let arrived = destination
-            speech.speak("Hedefe ulaştınız.")
+            speech.speak("Hedefe ulaştınız.", kind: .route)
             end()
             if let arrived {
                 FavoritesStore.shared.recordArrival(at: arrived)
@@ -249,7 +249,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             return
         }
         stops.removeFirst()
-        speech.speak("Ara noktaya ulaştınız. Rota \(stops[0].name) için hesaplanıyor.")
+        speech.speak("Ara noktaya ulaştınız. Rota \(stops[0].name) için hesaplanıyor.", kind: .route)
         let next = stops[0]
         Task {
             do {
@@ -257,7 +257,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                 guard isNavigating else { return }
                 begin(newRoute, intro: "")
             } catch {
-                speech.speak("Rota hesaplanamadı.")
+                speech.speak("Rota hesaplanamadı.", kind: .route)
             }
         }
     }
@@ -330,10 +330,12 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             let next = route.steps[upcomingIndex]
             distanceToManeuver = step.distance
             announcedApproach = step.distance < approachDistance
-            speech.speak("\(Self.spoken(step.distance)) sonra \(next.instructions)")
+            speech.speak("\(Self.spoken(step.distance)) sonra \(next.instructions)",
+                         kind: callKind(for: next, final: announcedApproach))
         } else if !announcedApproach && distanceToManeuver < approachDistance {
             announcedApproach = true
-            speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
+            speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(step.instructions)",
+                         kind: callKind(for: step, final: true))
         } else if location.horizontalAccuracy < 50,
                   Date().timeIntervalSince(lastOffRouteCheck) > 3 {
             // Rota çizgisini taramak uzun rotalarda pahalı; 3 saniyede bir yeterli.
@@ -387,7 +389,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
               now.timeIntervalSince(drivingSince) > 2 * 3600 else { return }
         self.drivingSince = now
         suggestBreak = true
-        speech.speak("İki saattir yoldasın. Mola vermek ister misin?")
+        speech.speak("İki saattir yoldasın. Mola vermek ister misin?", kind: .warning)
     }
 
     private var activityState: TripActivityAttributes.ContentState? {
@@ -402,7 +404,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         guard !isRerouting, Date().timeIntervalSince(lastReroute) > 15, let target = stops.first else { return }
         isRerouting = true
         lastReroute = Date()
-        speech.speak("Rota yeniden hesaplanıyor.")
+        speech.speak("Rota yeniden hesaplanıyor.", kind: .route)
         Task {
             defer { isRerouting = false }
             guard let newRoute = try? await calculateRoute(to: target, by: transportType), isNavigating else { return }
@@ -414,6 +416,11 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     /// Manevradan bu kadar önce bir kez daha hatırlatılır.
     private var approachDistance: CLLocationDistance { isWalking ? 50 : 150 }
+
+    /// Manevraya yakınken yapılan anons son anonstur; "Sadece kritik dönüşler" modu yalnız onu okur.
+    private func callKind(for step: NavRoute.Step, final: Bool) -> VoiceKind {
+        final ? .finalCall(critical: step.maneuver.kind != .straight) : .earlyCall
+    }
 
     static func spoken(_ meters: CLLocationDistance) -> String {
         if meters >= 1000 {

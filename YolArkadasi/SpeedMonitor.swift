@@ -87,7 +87,7 @@ final class SpeedMonitor {
         // Tahmini sınırda yalnızca gösterge kırmızı olur; yanlış olabileceği için sesli uyarı yok.
         if isOverLimit, !limitIsEstimate, let limitKmh, Date().timeIntervalSince(lastOverLimitWarning) > 30 {
             lastOverLimitWarning = Date()
-            NavigationManager.shared.say("Hız sınırı \(limitKmh). Yavaşlayın.")
+            NavigationManager.shared.say("Hız sınırı \(limitKmh). Yavaşlayın.", kind: .warning)
         }
     }
 
@@ -96,7 +96,7 @@ final class SpeedMonitor {
             let distance = location.distance(from: CLLocation(latitude: camera.latitude, longitude: camera.longitude))
             if distance < 500 && !warnedCameras.contains(index) {
                 warnedCameras.insert(index)
-                NavigationManager.shared.say("\(NavigationManager.spoken(distance)) ileride hız radarı var.")
+                NavigationManager.shared.say("\(NavigationManager.spoken(distance)) ileride hız radarı var.", kind: .warning)
             } else if distance > 1000 {
                 warnedCameras.remove(index)
             }

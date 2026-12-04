@@ -114,7 +114,15 @@ object NavigationManager {
         speech = SpeechGuide(this.context)
     }
 
-    fun say(text: String) = speech.speak(text)
+    /** Varsayılan tür kullanıcının dokunuşuna yanıttır; uyarılar `VoiceKind.Warning` ile çağırmalı. */
+    fun say(text: String, kind: VoiceKind = VoiceKind.Feedback) = speech.speak(text, kind)
+
+    /** Sesli bildirim modunu değiştirir. Sessize alınca o an okunan cümle de susar. */
+    fun setVoiceMode(mode: VoiceMode) {
+        Settings.voiceMode = mode
+        speech.stop()
+        if (mode != VoiceMode.Silent) speech.speak("Sesli bildirim: ${mode.title}.", VoiceKind.Feedback)
+    }
 
     // region Rota
 
@@ -201,7 +209,8 @@ object NavigationManager {
         distanceToManeuver = location?.let { Geo.distance(it.latitude, it.longitude, step.latitude, step.longitude) }
             ?: step.distance
         announcedApproach = distanceToManeuver < approachDistance
-        speech.speak("$intro ${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}".trim())
+        speech.speak("$intro ${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}".trim(),
+            callKind(step, announcedApproach))
         NavigationService.refresh(context)
     }
 
@@ -210,7 +219,7 @@ object NavigationManager {
         stops.firstOrNull()?.let { if (fuelStops.remove(it)) askFuelLog = true }
         if (stops.size <= 1) {
             val arrived = destination
-            speech.speak("Hedefe ulaştınız.")
+            speech.speak("Hedefe ulaştınız.", VoiceKind.Route)
             end()
             arrived?.let {
                 Favorites.recordArrival(it)
@@ -219,14 +228,14 @@ object NavigationManager {
             return
         }
         stops = stops.drop(1)
-        speech.speak("Ara noktaya ulaştınız. Rota ${stops[0].name} için hesaplanıyor.")
+        speech.speak("Ara noktaya ulaştınız. Rota ${stops[0].name} için hesaplanıyor.", VoiceKind.Route)
         val next = stops[0]
         scope.launch {
             try {
                 val newRoute = calculateRoute(next)
                 if (isNavigating) begin(newRoute, "")
             } catch (e: Exception) {
-                speech.speak("Rota hesaplanamadı.")
+                speech.speak("Rota hesaplanamadı.", VoiceKind.Route)
             }
         }
     }
@@ -328,10 +337,10 @@ object NavigationManager {
             val next = route.steps[upcomingIndex]
             distanceToManeuver = step.distance
             announcedApproach = step.distance < approachDistance
-            speech.speak("${Geo.spoken(step.distance)} sonra ${spokenInstruction(next)}")
+            speech.speak("${Geo.spoken(step.distance)} sonra ${spokenInstruction(next)}", callKind(next, announcedApproach))
         } else if (!announcedApproach && distanceToManeuver < approachDistance) {
             announcedApproach = true
-            speech.speak("${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}")
+            speech.speak("${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(step)}", callKind(step, true))
         } else if (location.accuracy < 50 && now - lastOffRouteCheck > 3000) {
             // Rota çizgisini taramak uzun rotalarda pahalı; 3 saniyede bir yeterli.
             lastOffRouteCheck = now
@@ -355,7 +364,7 @@ object NavigationManager {
         if (!Settings.breakReminder.value || now - since < 2 * 3600_000) return
         drivingSince = now
         suggestBreak = true
-        speech.speak("İki saattir yoldasın. Mola vermek ister misin?")
+        speech.speak("İki saattir yoldasın. Mola vermek ister misin?", VoiceKind.Warning)
     }
 
     private fun reroute() {
@@ -364,7 +373,7 @@ object NavigationManager {
         if (isRerouting || now - lastReroute < 15_000) return
         isRerouting = true
         lastReroute = now
-        speech.speak("Rota yeniden hesaplanıyor.")
+        speech.speak("Rota yeniden hesaplanıyor.", VoiceKind.Route)
         scope.launch {
             try {
                 val newRoute = calculateRoute(target)
@@ -384,6 +393,13 @@ object NavigationManager {
     private val turkish = Locale("tr", "TR")
 
     /** "Sağa dönün." → "sağa dönün" (mesafeden sonra okunacak). */
+    /** Manevraya yakınken yapılan anons son anonstur; "Sadece kritik dönüşler" modu yalnız onu okur. */
+    private fun callKind(step: NavRoute.Step, final: Boolean): VoiceKind = when {
+        !final -> VoiceKind.EarlyCall
+        isCriticalManeuver(step.type) -> VoiceKind.CriticalFinalCall
+        else -> VoiceKind.FinalCall
+    }
+
     private fun spokenInstruction(step: NavRoute.Step): String =
         step.instruction.trimEnd('.').replaceFirstChar { it.lowercase(turkish) }
 }

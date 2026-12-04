@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import com.musafirat.yolarkadasi.nav.VoiceMode
 
 /** Kullanıcı ayarları. Her biri Compose durumu olarak okunur, değişince telefona yazılır. */
 object Settings {
@@ -47,6 +48,18 @@ object Settings {
     val navShowRadarButton = Flag("navShowRadarButton", true)
     /** Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı. */
     val navShowFuel = Flag("navShowFuel", false)
+
+    private var voiceModeState: MutableState<VoiceMode>? = null
+    /** Sesli bildirimlerin hangileri okunsun (SpeechGuide her cümlede bakar). */
+    var voiceMode: VoiceMode
+        get() = (voiceModeState ?: mutableStateOf(
+            prefs.getString("voiceMode", null)?.let { name -> VoiceMode.entries.firstOrNull { it.name == name } }
+                ?: VoiceMode.All
+        ).also { voiceModeState = it }).value
+        set(v) {
+            (voiceModeState ?: mutableStateOf(v).also { voiceModeState = it }).value = v
+            prefs.edit().putString("voiceMode", v.name).apply()
+        }
 
     /** Kavşak/çatal yön okunun yeri: "left", "center", "right" ya da "banner" (yalnızca başlıkta küçük). */
     val maneuverArrowPosition = Option("maneuverArrowPosition", "left")
