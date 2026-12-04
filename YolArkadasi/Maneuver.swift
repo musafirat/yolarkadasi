@@ -172,10 +172,13 @@ struct ManeuverGlyph: View {
 
             func turn(_ degrees: Double) {
                 // Dirsek, dönüş yönünün tersine kaydırılır; keskin dönüşte yukarı alınır ki ok sığsın.
-                let r = degrees * .pi / 180
-                let knee = p(50 - sin(r) * 14, 52 - max(0, abs(degrees) - 90) * 0.35)
+                let r = degrees * Double.pi / 180
+                let sinR: Double = sin(r), cosR: Double = cos(r)
+                let liftAmount: Double = max(0, abs(degrees) - 90) * 0.35
+                let dx = CGFloat(sinR), dy = CGFloat(cosR), lift = CGFloat(liftAmount)
+                let knee = p(50 - dx * 14, 52 - lift)
                 arrow([CGPoint(x: knee.x, y: 94 * u), knee,
-                       CGPoint(x: knee.x + sin(r) * 38 * u, y: knee.y - cos(r) * 38 * u)])
+                       CGPoint(x: knee.x + dx * 38 * u, y: knee.y - dy * 38 * u)])
             }
 
             switch maneuver.kind {
