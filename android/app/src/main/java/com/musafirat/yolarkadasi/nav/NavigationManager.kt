@@ -75,13 +75,17 @@ object NavigationManager {
             return distanceToManeuver + route.steps.drop(upcomingIndex).sumOf { it.distance }
         }
 
-    /** Tahmini varış (epoch ms). */
-    val eta: Long?
+    /** Sıradaki durağa kalan süre (saniye); kalan mesafeyle orantılı azalır. */
+    val remainingTime: Double?
         get() {
             val route = route ?: return null
             val ratio = if (route.distance > 0) remainingDistance / route.distance else 1.0
-            return System.currentTimeMillis() + (route.duration * ratio * 1000).toLong()
+            return route.duration * ratio
         }
+
+    /** Tahmini varış (epoch ms). */
+    val eta: Long?
+        get() = remainingTime?.let { System.currentTimeMillis() + (it * 1000).toLong() }
 
     private lateinit var context: Context
     private lateinit var locationManager: LocationManager

@@ -32,6 +32,10 @@ final class SettingsStore {
     var navShowFuel: Bool { didSet { defaults.set(navShowFuel, forKey: "navShowFuel") } }
     var navShowSpeed: Bool { didSet { defaults.set(navShowSpeed, forKey: "navShowSpeed") } }
     var navShowRadarButton: Bool { didSet { defaults.set(navShowRadarButton, forKey: "navShowRadarButton") } }
+    /// Kavşak/çatal yön okunun yeri.
+    var maneuverArrowPosition: ManeuverArrowPosition {
+        didSet { defaults.set(maneuverArrowPosition.rawValue, forKey: "maneuverArrowPosition") }
+    }
 
     // Rota tercihleri (varsayılan kapalı).
     var avoidTolls: Bool { didSet { defaults.set(avoidTolls, forKey: "avoidTolls") } }
@@ -78,6 +82,8 @@ final class SettingsStore {
         navShowFuel = UserDefaults.standard.object(forKey: "navShowFuel") as? Bool ?? false
         navShowSpeed = flag("navShowSpeed")
         navShowRadarButton = flag("navShowRadarButton")
+        maneuverArrowPosition = UserDefaults.standard.string(forKey: "maneuverArrowPosition")
+            .flatMap(ManeuverArrowPosition.init) ?? .left
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")

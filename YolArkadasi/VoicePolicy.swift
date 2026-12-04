@@ -95,15 +95,3 @@ struct RepeatFilter {
         return true
     }
 }
-
-enum ManeuverText {
-    /// Talimat düz devam etmekten ibaretse kritik sayılmaz ("Devam edin", "Atatürk Cd. olarak devam edin").
-    /// MapKit manevra türü vermediği için metinden çıkarılır.
-    static func isCritical(_ instruction: String) -> Bool {
-        let text = instruction.lowercased(with: Locale(identifier: "tr_TR"))
-        let turnWords = ["sağ", "sol", "dön", "çıkış", "kavşak", "rampa", "ayrıl", "sap", "geri", "feribot", "hedef", "varış"]
-        if turnWords.contains(where: text.contains) { return true }
-        let straightWords = ["devam", "düz", "ilerle", "olur", "katıl"]
-        return !straightWords.contains(where: text.contains)
-    }
-}
