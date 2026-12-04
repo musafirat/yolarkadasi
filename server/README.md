@@ -15,6 +15,22 @@ curl https://ALAN_ADI/health   # "ok" dönmeli
 
 Caddy sertifikayı Let's Encrypt'ten kendisi alır ve yeniler.
 
+## Traefik ile kurulum (80/443 zaten Traefik'te ise)
+Caddy dışarıya port açmaz; Traefik `ALAN_ADI`'na gelen istekleri ona yollar, HTTPS sertifikasını Traefik alır.
+Yeni port açmaya gerek yok.
+
+1. DNS: `ALAN_ADI` için sunucunun IP'sine A kaydı (ör. `yol.alanadin.com`).
+2. Traefik'in ağını, giriş noktasını ve sertifika çözücüsünü öğren:
+   ```sh
+   docker network ls                                   # Traefik'in bağlı olduğu ağ (ör. traefik, proxy, web)
+   docker inspect traefik --format '{{json .Args}}'    # --entrypoints.XXX.address=:443 ve --certificatesresolvers.YYY
+   ```
+   (Ayarlar `traefik.yml` dosyasındaysa: `entryPoints` altındaki 443 olanın adı ve `certificatesResolvers` adı.)
+3. `.env` içinde `COMPOSE_FILE`, `TRAEFIK_AGI`, `TRAEFIK_GIRIS`, `TRAEFIK_SERTIFIKA` satırlarını açıp bu adlarla doldur.
+4. `docker compose up -d --build` (harita için ayrıca `./guncelle.sh` ve `docker compose --profile harita up -d`).
+
+Traefik'te `exposedByDefault=false` olsa da çalışır (etiketlerde `traefik.enable=true` var).
+
 Uygulamada: Menü > Ayarlar > Canlı konum bölümüne `https://ALAN_ADI` adresini ve aynı TOKEN'ı yaz.
 
 ## Harita sunucusu (isteğe bağlı)
