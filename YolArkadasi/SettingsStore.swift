@@ -32,6 +32,8 @@ final class SettingsStore {
     var navShowFuel: Bool { didSet { defaults.set(navShowFuel, forKey: "navShowFuel") } }
     var navShowSpeed: Bool { didSet { defaults.set(navShowSpeed, forKey: "navShowSpeed") } }
     var navShowRadarButton: Bool { didSet { defaults.set(navShowRadarButton, forKey: "navShowRadarButton") } }
+    var navShowDetourButton: Bool { didSet { defaults.set(navShowDetourButton, forKey: "navShowDetourButton") } }
+    var navShowReportButton: Bool { didSet { defaults.set(navShowReportButton, forKey: "navShowReportButton") } }
 
     // Rota tercihleri (varsayılan kapalı).
     var avoidTolls: Bool { didSet { defaults.set(avoidTolls, forKey: "avoidTolls") } }
@@ -78,6 +80,8 @@ final class SettingsStore {
         navShowFuel = UserDefaults.standard.object(forKey: "navShowFuel") as? Bool ?? false
         navShowSpeed = flag("navShowSpeed")
         navShowRadarButton = flag("navShowRadarButton")
+        navShowDetourButton = flag("navShowDetourButton")
+        navShowReportButton = flag("navShowReportButton")
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")

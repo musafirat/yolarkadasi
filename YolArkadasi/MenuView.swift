@@ -163,6 +163,8 @@ struct NavigationScreenToggles: View {
         Toggle("Tahmini yakıt ve maliyet", isOn: $settings.navShowFuel)
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
+        Toggle("Alternatif rota düğmesi", isOn: $settings.navShowDetourButton)
+        Toggle("İhbar düğmesi (trafik, polis, kaza)", isOn: $settings.navShowReportButton)
         Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
         Picker("Gece modu", selection: $settings.nightMode) {
             ForEach(NightModeSetting.allCases) { Text($0.title).tag($0) }

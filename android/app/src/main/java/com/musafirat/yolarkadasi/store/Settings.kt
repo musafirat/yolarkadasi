@@ -45,6 +45,8 @@ object Settings {
     // Yönlendirme ekranında gösterilecekler (ekran kalabalık olmasın diye ayrı ayrı kapatılabilir).
     val navShowSpeed = Flag("navShowSpeed", true)
     val navShowRadarButton = Flag("navShowRadarButton", true)
+    val navShowDetourButton = Flag("navShowDetourButton", true)
+    val navShowReportButton = Flag("navShowReportButton", true)
     /** Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı. */
     val navShowFuel = Flag("navShowFuel", false)
 

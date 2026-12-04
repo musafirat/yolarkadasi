@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.musafirat.yolarkadasi.NavRoute
 import com.musafirat.yolarkadasi.Place
+import com.musafirat.yolarkadasi.net.RoadReports
 import com.musafirat.yolarkadasi.net.Router
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Predictor
@@ -27,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -46,6 +48,9 @@ object NavigationManager {
     var alternatives by mutableStateOf<List<NavRoute>>(emptyList())
         private set
     var isNavigating by mutableStateOf(false)
+    /** Yönlendirme sırasında "Alternatif rota" ile bulunan, şimdiki rotadan farklı seçenekler. */
+    var detours by mutableStateOf<List<NavRoute>>(emptyList())
+        private set
         private set
     var isWalking by mutableStateOf(false)
         private set
@@ -172,6 +177,8 @@ object NavigationManager {
         route = null
         stops = emptyList()
         alternatives = emptyList()
+        detours = emptyList()
+        RoadReports.clear()
         SpeedMonitor.reset()
         Trips.finish()?.let { if (!it.walking) Vehicles.addDistance(it.distance) }
         if (wasNavigating) {
@@ -183,6 +190,39 @@ object NavigationManager {
     private suspend fun calculateRoute(to: Place): NavRoute {
         val from = location ?: throw IllegalStateException("Konum yok")
         return routeBetween(listOf(from.latitude to from.longitude, to.latitude to to.longitude), isWalking).first()
+    }
+
+    /**
+     * Yönlendirme sırasında bulunduğun yerden sıradaki durağa başka rotalar arar.
+     * Şimdiki rotaya benzeyenler (mesafe farkı %3'ten az) elenir. Bulunamazsa boş döner.
+     */
+    suspend fun findDetours(): List<NavRoute> {
+        val target = stops.firstOrNull() ?: return emptyList()
+        val from = location ?: return emptyList()
+        if (!isNavigating) return emptyList()
+        val routes = routeBetween(listOf(from.latitude to from.longitude, target.latitude to target.longitude),
+            isWalking, alternates = 2)
+        val current = remainingDistance
+        detours = routes.filter { abs(it.distance - current) > max(current * 0.03, 100.0) }
+        return detours
+    }
+
+    /** "Alternatif rota"dan seçilen rotaya geçer. */
+    fun switchTo(detour: NavRoute) {
+        if (!isNavigating || detour !in detours) return
+        detours = emptyList()
+        begin(detour, "Alternatif rotaya geçildi.")
+    }
+
+    /** Alternatif rotanın şimdiki rotaya göre süre farkı: "+4 dk", "−2 dk", "aynı süre". */
+    fun timeDifference(detour: NavRoute): String {
+        val eta = eta ?: return ""
+        val minutes = Math.round((System.currentTimeMillis() + detour.duration * 1000 - eta) / 60_000.0).toInt()
+        return when {
+            minutes == 0 -> "aynı süre"
+            minutes > 0 -> "+$minutes dk"
+            else -> "−${-minutes} dk"
+        }
     }
 
     private fun begin(route: NavRoute, intro: String) {
@@ -274,6 +314,7 @@ object NavigationManager {
         if (!isWalking) {
             SpeedMonitor.update(location)
             checkBreak(location)
+            RoadReports.update(location) { speech.speak(it) }
         }
         Trips.add(location)
         val step = route.steps[upcomingIndex]
