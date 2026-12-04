@@ -108,6 +108,46 @@ final class NavRoute: Codable {
         return best
     }
 
+    private init(name: String, distance: CLLocationDistance, expectedTravelTime: TimeInterval, isWalking: Bool,
+                 steps: [Step], latitudes: [Double], longitudes: [Double]) {
+        self.name = name
+        self.distance = distance
+        self.expectedTravelTime = expectedTravelTime
+        self.isWalking = isWalking
+        self.steps = steps
+        self.latitudes = latitudes
+        self.longitudes = longitudes
+    }
+
+    /// Ara noktalardan geçen bacakları tek rotada birleştirir. Ara noktalardaki "varış" ve sonraki bacağın
+    /// boş başlangıç adımı atlanır; mesafeleri önceki adıma eklenir ki kalan mesafe doğru kalsın.
+    static func joining(_ legs: [NavRoute], name: String) -> NavRoute {
+        var steps: [Step] = []
+        for (index, leg) in legs.enumerated() {
+            for (i, step) in leg.steps.enumerated() {
+                let isLegStart = index > 0 && i == 0
+                let isViaArrival = index < legs.count - 1 && i == leg.steps.count - 1
+                if (isLegStart || isViaArrival) && !steps.isEmpty {
+                    steps[steps.count - 1].distance += step.distance
+                } else {
+                    steps.append(step)
+                }
+            }
+        }
+        return NavRoute(name: name,
+                        distance: legs.reduce(0) { $0 + $1.distance },
+                        expectedTravelTime: legs.reduce(0) { $0 + $1.expectedTravelTime },
+                        isWalking: legs.first?.isWalking ?? false,
+                        steps: steps,
+                        latitudes: legs.flatMap(\.latitudes),
+                        longitudes: legs.flatMap(\.longitudes))
+    }
+
+    /// Rota çizgisinin noktaları.
+    var coordinates: [CLLocationCoordinate2D] {
+        zip(latitudes, longitudes).map { CLLocationCoordinate2D(latitude: $0, longitude: $1) }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case name, distance, expectedTravelTime, isWalking, steps, latitudes, longitudes
     }

@@ -20,6 +20,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private(set) var transportType: MKDirectionsTransportType = .automobile
     /// Önizlemedeki rota seçenekleri (ilki MapKit'in önerdiği). Yönlendirme başlayınca boşalır.
     private(set) var alternatives: [NavRoute] = []
+    /// Önizlemede, buradan oraya alışkanlık hâline gelmiş yolu izleyen seçenek (varsa `alternatives` içinde).
+    private(set) var preferredRoute: NavRoute?
     /// Yönlendirme sırasında "Alternatif rota" ile bulunan, şimdiki rotadan farklı seçenekler.
     private(set) var detours: [NavRoute] = []
     /// 2 saatten uzun sürüşte mola önerisi gösterilsin mi.
@@ -116,6 +118,23 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         alternatives = routes
         FavoritesStore.shared.addRecent(place)
         onChange?()
+        if transportType == .automobile { Task { await suggestPreferredRoute(to: place, options: routes) } }
+    }
+
+    /// Aynı yere aynı yoldan en az iki kez gidildiyse o yolu "Tercih ettiğiniz rota" olarak öne çıkarır.
+    private func suggestPreferredRoute(to place: Place, options: [NavRoute]) async {
+        guard SettingsStore.shared.learnRoutes, let here = location,
+              let track = PreferredRoutes.shared.habitualTrack(from: here.coordinate, to: place.coordinate),
+              let preferred = await PreferredRoutes.shared.route(following: track, options: options, to: place),
+              // Bu arada başka yere rota istendiyse ya da yola çıkıldıysa dokunma.
+              !isNavigating, stops == [place], alternatives.first === options.first else { return }
+        if !alternatives.contains(where: { $0 === preferred }) {
+            alternatives.insert(preferred, at: 0)
+        }
+        preferredRoute = preferred
+        // Kullanıcı henüz başka seçeneğe geçmediyse alışık olduğu yolu seç.
+        if route === options.first { route = preferred }
+        onChange?()
     }
 
     /// Önizlemede başka bir rota seçeneğine geçer.
@@ -143,7 +162,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     func addWaypoint(_ place: Place) async throws {
         let newRoute = try await calculateRoute(to: place, by: transportType)
         stops.insert(place, at: 0)
+        // Ara noktalı yolculuk alışılmış yolu temsil etmez.
+        PreferredRoutes.shared.discard()
         alternatives = []
+        preferredRoute = nil
         if isNavigating {
             begin(newRoute, intro: "Ara nokta eklendi.")
         } else {
@@ -158,6 +180,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         guard let route, !route.steps.isEmpty else { return }
         isNavigating = true
         alternatives = []
+        preferredRoute = nil
         drivingSince = Date()
         stoppedSince = nil
         locationManager.activityType = isWalking ? .fitness : .automotiveNavigation
@@ -167,6 +190,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
         TripRecorder.shared.begin(destination: destination?.name ?? "Hedef", from: location, walking: isWalking)
+        if isWalking { PreferredRoutes.shared.discard() } else { PreferredRoutes.shared.begin() }
         begin(route, intro: "Rota başladı.")
         if let activityState {
             LiveActivityController.shared.start(destination: destination?.name ?? "Hedef", state: activityState)
@@ -181,12 +205,14 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         route = nil
         stops = []
         alternatives = []
+        preferredRoute = nil
         drivingSince = nil
         detours = []
         RoadReports.shared.clear()
         liveEstimate = nil
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
+        PreferredRoutes.shared.discard()
         LiveActivityController.shared.end()
         onChange?()
     }
@@ -245,6 +271,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         guard stops.count > 1 else {
             let arrived = destination
             speech.speak("Hedefe ulaştınız.", kind: .route)
+            PreferredRoutes.shared.finish()
             end()
             if let arrived {
                 FavoritesStore.shared.recordArrival(at: arrived)
@@ -290,9 +317,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         if !isWalking {
             SpeedMonitor.shared.update(location)
             checkBreak(location)
-            RoadReports.shared.update(location) { speech.speak($0) }
+            RoadReports.shared.update(location) { speech.speak($0, kind: .warning) }
         }
         TripRecorder.shared.add(location)
+        if !isWalking { PreferredRoutes.shared.add(location) }
 
         // Durağın yanına gelindiyse rota sonu biraz uzakta kalsa da varılmış say.
         let arrivalRadius: CLLocationDistance = isWalking ? 25 : 50
@@ -316,7 +344,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                 let skippedTo = route.steps[next]
                 distanceToManeuver = location.distance(from: skippedTo.startLocation)
                 announcedApproach = distanceToManeuver < approachDistance
-                speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(skippedTo.instructions)")
+                speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(skippedTo.instructions)",
+                             kind: callKind(for: skippedTo, final: announcedApproach))
             }
         }
 

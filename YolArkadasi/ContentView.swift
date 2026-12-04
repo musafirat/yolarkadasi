@@ -745,7 +745,7 @@ struct ContentView: View {
             routeSummary(route)
             if !nav.isNavigating && nav.stops.count == 1 {
                 transportPicker
-                if nav.alternatives.count > 1 {
+                if nav.alternatives.count > 1 || nav.preferredRoute != nil {
                     routeOptions
                 }
             }
@@ -784,7 +784,7 @@ struct ContentView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(formattedTime(option.expectedTravelTime)).bold()
-                            Text(option === fastest ? "En hızlı" : option === shortest ? "En kısa · \(formattedDistance(option.distance))" : formattedDistance(option.distance))
+                            Text(routeLabel(option, fastest: fastest, shortest: shortest))
                                 .font(.caption)
                         }
                         .padding(.horizontal, 12)
@@ -799,6 +799,17 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    private func routeLabel(_ option: NavRoute, fastest: NavRoute?, shortest: NavRoute?) -> String {
+        if option === nav.preferredRoute {
+            guard let fastest, option !== fastest else { return "Tercih ettiğiniz · en hızlı" }
+            let extra = Int(((option.expectedTravelTime - fastest.expectedTravelTime) / 60).rounded())
+            return extra > 0 ? "Tercih ettiğiniz · +\(extra) dk" : "Tercih ettiğiniz"
+        }
+        if option === fastest { return "En hızlı" }
+        if option === shortest { return "En kısa · \(formattedDistance(option.distance))" }
+        return formattedDistance(option.distance)
     }
 
     /// Altta tek satır: solda küçük simge düğmeler, sağda geniş ana düğme (Başlat / Bitir).

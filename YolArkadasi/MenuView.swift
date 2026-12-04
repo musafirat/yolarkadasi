@@ -63,7 +63,7 @@ struct MenuView: View {
                 } header: {
                     Text("Rota tercihleri")
                 } footer: {
-                    Text("Yeni hesaplanan rotalarda geçerli. Önizlemede 3'e kadar alternatif rota gösterilir.")
+                    Text("Yeni hesaplanan rotalarda geçerli. Önizlemede 3'e kadar alternatif rota gösterilir. Aynı yere aynı yoldan iki kez gidince o yol \"Tercih ettiğiniz rota\" olarak önerilir; sürülen yollar yalnızca telefonda tutulur.")
                 }
                 Section {
                     NavigationScreenToggles()
@@ -199,7 +199,17 @@ struct RoutePreferenceToggles: View {
     var body: some View {
         Toggle("Ücretli yollardan kaçın", isOn: $settings.avoidTolls)
         Toggle("Otoyollardan kaçın", isOn: $settings.avoidHighways)
+        Toggle("Sık gittiğim yolu öğren", isOn: $settings.learnRoutes)
+        if !PreferredRoutes.shared.isEmpty || cleared {
+            Button("Öğrenilen yolları sil", role: .destructive) {
+                PreferredRoutes.shared.clear()
+                cleared = true
+            }
+            .disabled(cleared)
+        }
     }
+
+    @State private var cleared = false
 }
 
 /// Öneri özelliklerinin aç/kapa düğmeleri.

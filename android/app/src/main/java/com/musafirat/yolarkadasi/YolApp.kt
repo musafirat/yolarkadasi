@@ -11,6 +11,7 @@ import com.musafirat.yolarkadasi.parking.ParkingDetector
 import com.musafirat.yolarkadasi.parking.ParkingStore
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Predictor
+import com.musafirat.yolarkadasi.store.PreferredRoutes
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.store.Trips
 import com.musafirat.yolarkadasi.store.Vehicles
@@ -26,6 +27,7 @@ class YolApp : Application() {
         ParkingStore.init(this)
         SpeedMonitor.init(this)
         Trips.init(this)
+        PreferredRoutes.init(this)
         SavedRoutes.init(this)
         Predictor.init(this)
         Vehicles.init(this)

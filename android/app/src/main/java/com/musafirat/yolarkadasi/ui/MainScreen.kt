@@ -115,6 +115,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import kotlin.math.roundToInt
 
 private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles, Outing, LiveShare }
 
@@ -723,11 +726,24 @@ private fun PreviewPanel(
                 label = { Text("Yürüyüş") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, Modifier.size(18.dp)) })
         }
-        if (nav.alternatives.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                nav.alternatives.forEachIndexed { i, option ->
-                    FilterChip(selected = option == route, onClick = { nav.select(option) },
-                        label = { Text(if (i == 0) "Önerilen · ${Geo.duration(option.duration)}" else Geo.duration(option.duration)) })
+        if (nav.alternatives.size > 1 || nav.preferredRoute != null) {
+            val preferred = nav.preferredRoute
+            // Tercih edilen rota sonradan başa eklenmiş olabilir: "önerilen", sunucunun ilk seçeneğidir.
+            val suggested = nav.alternatives.firstOrNull { it.name == null }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState())) {
+                nav.alternatives.forEach { option ->
+                    val time = Geo.duration(option.duration)
+                    val label = when {
+                        option === preferred && suggested != null -> {
+                            val extra = ((option.duration - suggested.duration) / 60).roundToInt()
+                            if (extra > 0) "Tercih ettiğiniz · $time (+$extra dk)" else "Tercih ettiğiniz · $time"
+                        }
+                        option === preferred -> "Tercih ettiğiniz · $time"
+                        option === suggested -> "Önerilen · $time"
+                        else -> time
+                    }
+                    FilterChip(selected = option == route, onClick = { nav.select(option) }, label = { Text(label) })
                 }
             }
         }

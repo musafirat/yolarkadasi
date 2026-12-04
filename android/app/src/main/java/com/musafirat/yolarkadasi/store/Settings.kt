@@ -23,6 +23,8 @@ object Settings {
     // Rota tercihleri (varsayılan kapalı).
     val avoidTolls = Flag("avoidTolls", false)
     val avoidHighways = Flag("avoidHighways", false)
+    /** Sık gidilen yerlere hangi yoldan gidildiğini öğrenip "Tercih ettiğiniz rota" olarak öner. */
+    val learnRoutes = Flag("learnRoutes", true)
 
     /** Aynı yere ikinci kez gidince "sık kullanılanlara ekleyeyim mi?" sorusu. */
     val suggestFavorites = Flag("suggestFavorites", true)

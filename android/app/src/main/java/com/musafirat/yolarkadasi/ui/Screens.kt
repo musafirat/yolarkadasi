@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.PreferredRoutes
 import com.musafirat.yolarkadasi.store.Settings
 import com.musafirat.yolarkadasi.nav.VoiceMode
 import androidx.compose.material3.RadioButton
@@ -187,6 +188,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Rota")
             Toggle("Ücretli yollardan kaçın", Settings.avoidTolls)
             Toggle("Otoyollardan kaçın", Settings.avoidHighways)
+            Toggle("Sık gittiğim yolu öğren", Settings.learnRoutes)
+            Text("Aynı yere aynı yoldan iki kez gidince o yol \"Tercih ettiğiniz rota\" olarak önerilir. " +
+                "Sürülen yollar yalnızca telefonda tutulur.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp))
+            var cleared by remember { mutableStateOf(PreferredRoutes.isEmpty) }
+            TextButton(onClick = { PreferredRoutes.clear(); cleared = true }, enabled = !cleared,
+                modifier = Modifier.padding(horizontal = 8.dp)) { Text("Öğrenilen yolları sil") }
             SectionTitle("Sesli bildirim")
             VoiceModeOptions()
             SectionTitle("Yönlendirme ekranı")
