@@ -160,6 +160,16 @@ struct NavigationScreenToggles: View {
     @Bindable private var settings = SettingsStore.shared
 
     var body: some View {
+        Picker("Sesli bildirim", selection: $settings.voiceMode) {
+            ForEach(VoiceMode.allCases) { mode in
+                VStack(alignment: .leading) {
+                    Text(mode.title)
+                    Text(mode.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                .tag(mode)
+            }
+        }
+        .pickerStyle(.navigationLink)
         Toggle("Tahmini yakıt ve maliyet", isOn: $settings.navShowFuel)
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)

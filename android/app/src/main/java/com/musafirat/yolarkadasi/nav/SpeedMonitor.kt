@@ -79,7 +79,7 @@ object SpeedMonitor {
         val limit = limitKmh
         if (isOverLimit && limit != null && now - lastOverLimitWarning > 30_000) {
             lastOverLimitWarning = now
-            NavigationManager.say("Hız sınırı $limit. Yavaşlayın.")
+            NavigationManager.say("Hız sınırı $limit. Yavaşlayın.", VoiceKind.Warning)
         }
     }
 
@@ -88,7 +88,7 @@ object SpeedMonitor {
             val distance = Geo.distance(location.latitude, location.longitude, lat, lon)
             if (distance < 500 && index !in warned) {
                 warned += index
-                NavigationManager.say("${Geo.spoken(distance)} ileride hız radarı var.")
+                NavigationManager.say("${Geo.spoken(distance)} ileride hız radarı var.", VoiceKind.Warning)
             } else if (distance > 1000) {
                 warned -= index
             }

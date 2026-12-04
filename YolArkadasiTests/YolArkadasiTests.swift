@@ -223,3 +223,40 @@ struct LiveShareTests {
         #expect(peer.etaDate == Date(timeIntervalSince1970: 1_800_000_000))
     }
 }
+
+struct VoicePolicyTests {
+    @Test func modesFilterKinds() {
+        #expect(VoiceMode.all.allows(.warning))
+        #expect(VoiceMode.all.allows(.earlyCall))
+        #expect(!VoiceMode.directions.allows(.warning))
+        #expect(VoiceMode.directions.allows(.finalCall(critical: false)))
+        #expect(VoiceMode.warnings.allows(.warning))
+        #expect(!VoiceMode.warnings.allows(.earlyCall))
+        #expect(!VoiceMode.warnings.allows(.route))
+        #expect(!VoiceMode.critical.allows(.earlyCall))
+        #expect(!VoiceMode.critical.allows(.finalCall(critical: false)))
+        #expect(VoiceMode.critical.allows(.finalCall(critical: true)))
+        #expect(!VoiceMode.critical.allows(.warning))
+        #expect(!VoiceMode.silent.allows(.feedback))
+        #expect(VoiceMode.warnings.allows(.feedback))
+    }
+
+    @Test func sameSentenceNotRepeatedTooSoon() {
+        var filter = RepeatFilter()
+        let start = Date()
+        #expect(filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start))
+        #expect(!filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60)))
+        #expect(filter.shouldSpeak("Hız sınırı 70. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60)))
+        #expect(filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(130)))
+        #expect(filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start))
+        #expect(filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start))
+    }
+
+    @Test func criticalManeuvers() {
+        #expect(ManeuverText.isCritical("Sağa dönün"))
+        #expect(ManeuverText.isCritical("Çıkışı kullanın"))
+        #expect(ManeuverText.isCritical("Döner kavşakta 2. çıkıştan çıkın"))
+        #expect(!ManeuverText.isCritical("Devam edin"))
+        #expect(!ManeuverText.isCritical("Düz devam edin"))
+    }
+}

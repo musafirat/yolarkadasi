@@ -978,15 +978,20 @@ struct ContentView: View {
                     .font(.title3)
             }
             Spacer()
-            Button {
-                nav.setMuted(!settings.voiceMuted)
+            Menu {
+                Picker("Sesli bildirim", selection: Binding(get: { settings.voiceMode },
+                                                            set: { nav.setVoiceMode($0) })) {
+                    ForEach(VoiceMode.allCases) { mode in
+                        Label(mode.title, systemImage: mode.symbol).tag(mode)
+                    }
+                }
             } label: {
-                Image(systemName: settings.voiceMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                Image(systemName: settings.voiceMode.symbol)
                     .font(.title2)
                     .frame(width: 48, height: 48)
                     .background(.white.opacity(0.2), in: Circle())
             }
-            .accessibilityLabel(settings.voiceMuted ? "Sesi aç" : "Sesi kapat")
+            .accessibilityLabel("Sesli bildirim: \(settings.voiceMode.title)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

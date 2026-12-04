@@ -47,8 +47,8 @@ final class SettingsStore {
         }
     }
 
-    /// Sesli yönlendirme kapalı mı (SpeechGuide aynı anahtarı okur).
-    var voiceMuted: Bool { didSet { defaults.set(voiceMuted, forKey: "voiceMuted") } }
+    /// Sesli bildirimlerin hangileri okunsun (SpeechGuide her cümlede bakar).
+    var voiceMode: VoiceMode { didSet { defaults.set(voiceMode.rawValue, forKey: "voiceMode") } }
 
     /// İlk açılış izin rehberi tamamlandı mı.
     var onboardingDone: Bool { didSet { defaults.set(onboardingDone, forKey: "onboardingDone") } }
@@ -85,7 +85,9 @@ final class SettingsStore {
         nightMode = UserDefaults.standard.string(forKey: "nightMode").flatMap(NightModeSetting.init)
             ?? (flag("autoNightMode") ? .auto : .system)
         onboardingDone = UserDefaults.standard.bool(forKey: "onboardingDone")
-        voiceMuted = UserDefaults.standard.bool(forKey: "voiceMuted")
+        // Eski "sesi kapat" düğmesi kapalıysa sessizle başla.
+        voiceMode = UserDefaults.standard.string(forKey: "voiceMode").flatMap(VoiceMode.init)
+            ?? (UserDefaults.standard.bool(forKey: "voiceMuted") ? .silent : .all)
         autoParking = flag("autoParking")
     }
 
