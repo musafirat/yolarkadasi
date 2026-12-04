@@ -83,6 +83,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             if sessionStepIndex != nav.upcomingIndex {
                 let maneuver = CPManeuver()
                 maneuver.instructionVariants = [step.instructions]
+                let renderer = ImageRenderer(content: ManeuverGlyph(maneuver: step.maneuver).frame(width: 64, height: 64))
+                renderer.scale = 3
+                maneuver.symbolImage = renderer.uiImage
                 session.upcomingManeuvers = [maneuver]
                 sessionStepIndex = nav.upcomingIndex
             }

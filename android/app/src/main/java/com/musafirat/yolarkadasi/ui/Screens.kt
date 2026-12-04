@@ -191,6 +191,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Alternatif rota düğmesi", Settings.navShowDetourButton)
             Toggle("İhbar düğmesi (trafik, polis, kaza)", Settings.navShowReportButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            ManeuverPositionPicker()
             SectionTitle("Kendi sunucum")
             OwnServerSettings()
             SectionTitle("Sürüş")
