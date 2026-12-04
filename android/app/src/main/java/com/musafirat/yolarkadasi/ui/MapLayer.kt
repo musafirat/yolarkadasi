@@ -80,6 +80,8 @@ fun MapLayer(
     peers: List<Pair<Double, Double>>,
     reports: List<RoadReports.Report>,
     isNavigating: Boolean,
+    /** Konvoyun ortak mola noktası. */
+    mola: Place? = null,
     dark: Boolean,
     followRequest: Int,
     bottomPaddingPx: Int,
@@ -171,6 +173,18 @@ fun MapLayer(
         )
     }
 
+    // Konvoy mola noktası.
+    LaunchedEffect(style, mola) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("mola")?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(mola?.let {
+                Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+                    addStringProperty("etiket", "Mola: ${it.name}")
+                }
+            }))
+        )
+    }
+
     // En az 3 kişinin onayladığı trafik / polis / kaza ihbarları.
     LaunchedEffect(style, reports) {
         val s = style ?: return@LaunchedEffect
@@ -224,6 +238,7 @@ internal fun addRouteLayers(style: Style) {
     style.addSource(GeoJsonSource("parked"))
     style.addSource(GeoJsonSource("peers"))
     style.addSource(GeoJsonSource("reports"))
+    style.addSource(GeoJsonSource("mola"))
     style.addLayer(
         LineLayer("alternatives-line", "alternatives").withProperties(
             lineColor(android.graphics.Color.parseColor("#9AA9B5")),
@@ -278,6 +293,25 @@ internal fun addRouteLayers(style: Style) {
     )
     style.addLayer(
         SymbolLayer("reports-label", "reports").withProperties(
+            textField(Expression.get("etiket")),
+            textFont(arrayOf("Noto Sans Bold")),
+            textSize(13f),
+            textOffset(arrayOf(0f, 1.4f)),
+            textColor(android.graphics.Color.WHITE),
+            textHaloColor(android.graphics.Color.BLACK),
+            textHaloWidth(1.5f),
+        )
+    )
+    style.addLayer(
+        CircleLayer("mola-dot", "mola").withProperties(
+            circleRadius(11f),
+            circleColor(android.graphics.Color.parseColor("#7B1FA2")),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
+        )
+    )
+    style.addLayer(
+        SymbolLayer("mola-label", "mola").withProperties(
             textField(Expression.get("etiket")),
             textFont(arrayOf("Noto Sans Bold")),
             textSize(13f),

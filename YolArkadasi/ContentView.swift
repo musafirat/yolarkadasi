@@ -56,6 +56,10 @@ struct ContentView: View {
                     Marker(peer.mapLabel, systemImage: "person.fill", coordinate: peer.coordinate)
                         .tint(.green)
                 }
+                if let mola = liveShare.mola {
+                    Marker("Mola: \(mola.name)", systemImage: "cup.and.saucer.fill", coordinate: mola.coordinate)
+                        .tint(.purple)
+                }
                 ForEach(roadReports.reports) { report in
                     Marker("\(report.kind.title) (\(report.count))", systemImage: report.kind.symbol, coordinate: report.coordinate)
                         .tint(report.kind == .polis ? .blue : .orange)
@@ -361,8 +365,33 @@ struct ContentView: View {
         }
     }
 
-    var body: some View {
+    /// Konvoy: başkası mola noktası önerince "rotaya ekleyeyim mi?".
+    private var convoyView: some View {
         alertedView
+        .alert(
+            "Konvoy molası",
+            isPresented: Binding(get: { liveShare.molaToAsk != nil }, set: { if !$0 { liveShare.molaToAsk = nil } }),
+            presenting: liveShare.molaToAsk
+        ) { mola in
+            Button("Rotaya ekle") {
+                Task {
+                    await run {
+                        if nav.route != nil {
+                            try await nav.addWaypoint(mola.place)
+                        } else {
+                            try await nav.preview(to: mola.place, by: .automobile)
+                        }
+                    }
+                }
+            }
+            Button("Kapat", role: .cancel) {}
+        } message: { mola in
+            Text("\(mola.name) · \(mola.byText)")
+        }
+    }
+
+    var body: some View {
+        convoyView
         .onOpenURL { QuickNavigation.handle($0) }
         .fullScreenCover(isPresented: Binding(get: { !settings.onboardingDone }, set: { _ in })) {
             OnboardingView {
