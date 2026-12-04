@@ -244,12 +244,17 @@ struct VoicePolicyTests {
     @Test func sameSentenceNotRepeatedTooSoon() {
         var filter = RepeatFilter()
         let start = Date()
-        #expect(filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start))
-        #expect(!filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60)))
-        #expect(filter.shouldSpeak("Hız sınırı 70. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60)))
-        #expect(filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(130)))
-        #expect(filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start))
-        #expect(filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start))
+        let first = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start)
+        let repeated = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60))
+        let other = filter.shouldSpeak("Hız sınırı 70. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(60))
+        let later = filter.shouldSpeak("Hız sınırı 50. Yavaşlayın.", kind: .warning, now: start.addingTimeInterval(130))
+        let feedback1 = filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start)
+        let feedback2 = filter.shouldSpeak("Rota kaydedildi.", kind: .feedback, now: start)
+        #expect(first)
+        #expect(!repeated)
+        #expect(other)
+        #expect(later)
+        #expect(feedback1 && feedback2)
     }
 
     @Test func criticalManeuvers() {
