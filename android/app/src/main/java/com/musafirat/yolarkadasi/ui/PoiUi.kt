@@ -138,39 +138,41 @@ fun PoiScreen(kind: PoiKind, onPick: (Place) -> Unit, onBack: () -> Unit) {
 }
 
 /**
- * Hız göstergesi: hız sınırı levhası gibi beyaz daire, kırmızı halka; içinde anlık hız (sınırı
- * aşınca kırmızı) ve altında küçük yazıyla sınır. Tahmini sınırda halka kesik çizgili ve sınırın
- * önünde "~" olur. Sınır bilinmiyorsa halka gridir.
+ * Hız göstergesi: solda hız sınırı levhası (beyaz daire, kırmızı halka), sağda anlık hız.
+ * Sınır aşılınca arka plan kırmızı olur. Tahmini sınırda halka kesik çizgilidir.
+ * Sınır bilinmiyorsa yalnızca anlık hız görünür.
  */
 @Composable
 fun SpeedBadge(modifier: Modifier = Modifier) {
     val limit = SpeedMonitor.limitKmh
     val estimate = SpeedMonitor.limitIsEstimate
+    val over = SpeedMonitor.isOverLimit
     val red = Color(0xFFD32F2F)
-    Box(
-        modifier.size(76.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape).drawBehind {
-            if (limit == null) {
-                drawCircle(Color.LightGray, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-            } else {
-                val width = 7.dp.toPx()
-                drawCircle(red, radius = (size.minDimension - width) / 2, style = Stroke(
-                    width, pathEffect = if (estimate) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null,
-                ))
-            }
-        },
-        contentAlignment = Alignment.Center,
+    val textColor = if (over) Color.White else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier.shadow(2.dp, CircleShape)
+            .background(if (over) red else MaterialTheme.colorScheme.surface, CircleShape)
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${SpeedMonitor.speedKmh}", fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp,
-                color = if (SpeedMonitor.isOverLimit) red else Color.Black)
-            Text(
-                when {
-                    limit == null -> "km/s"
-                    estimate -> "~$limit"
-                    else -> "sınır $limit"
+        if (limit != null) {
+            Box(
+                Modifier.size(46.dp).background(Color.White, CircleShape).drawBehind {
+                    val width = 5.dp.toPx()
+                    drawCircle(red, radius = (size.minDimension - width) / 2, style = Stroke(
+                        width, pathEffect = if (estimate) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null,
+                    ))
                 },
-                fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.Black.copy(alpha = 0.6f),
-            )
+                contentAlignment = Alignment.Center,
+            ) { Text("$limit", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+        }
+        Column(
+            Modifier.padding(start = if (limit == null) 10.dp else 0.dp, end = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("${SpeedMonitor.speedKmh}", fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp, color = textColor)
+            Text("km/s", fontSize = 10.sp, lineHeight = 12.sp, color = textColor)
         }
     }
 }

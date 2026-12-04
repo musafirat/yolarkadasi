@@ -1,31 +1,36 @@
 import SwiftUI
 
-/// Yönlendirme sırasında sol altta duran hız göstergesi: hız sınırı levhası gibi beyaz daire,
-/// kırmızı halka; içinde anlık hız (sınırı aşınca kırmızı) ve altında küçük yazıyla sınır.
-/// Tahmini sınırda halka kesik çizgili ve sınırın önünde "~" olur. Sınır bilinmiyorsa halka gridir.
+/// Yönlendirme sırasında duran hız göstergesi: solda hız sınırı levhası (beyaz daire, kırmızı
+/// halka), sağda anlık hız. Sınır aşılınca arka plan kırmızı olur. Tahmini sınırda halka kesik
+/// çizgilidir. Sınır bilinmiyorsa yalnızca anlık hız görünür.
 struct SpeedView: View {
     @State private var monitor = SpeedMonitor.shared
 
     var body: some View {
-        let limit = monitor.limitKmh
-        VStack(spacing: -2) {
-            Text("\(monitor.speedKmh)")
-                .font(.title2.bold().monospacedDigit())
-                .foregroundStyle(monitor.isOverLimit ? .red : .black)
-            Text(limit.map { monitor.limitIsEstimate ? "~\($0)" : "sınır \($0)" } ?? "km/s")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.black.opacity(0.6))
-        }
-        .frame(width: 76, height: 76)
-        .background(Circle().fill(.white))
-        .overlay {
-            if limit == nil {
-                Circle().stroke(.gray.opacity(0.5), lineWidth: 2)
-            } else {
-                Circle().inset(by: 3.5).stroke(.red, style: StrokeStyle(
-                    lineWidth: 7, dash: monitor.limitIsEstimate ? [6, 4] : []))
+        let over = monitor.isOverLimit
+        HStack(spacing: 8) {
+            if let limit = monitor.limitKmh {
+                Text("\(limit)")
+                    .font(.title3.bold().monospacedDigit())
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(.black)
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(.white))
+                    .overlay(Circle().inset(by: 2.5).stroke(.red, style: StrokeStyle(
+                        lineWidth: 5, dash: monitor.limitIsEstimate ? [5, 3] : [])))
             }
+            VStack(spacing: -2) {
+                Text("\(monitor.speedKmh)")
+                    .font(.title2.bold().monospacedDigit())
+                Text("km/s")
+                    .font(.caption2)
+            }
+            .foregroundStyle(over ? .white : .primary)
+            .padding(.trailing, 6)
         }
+        .padding(4)
+        .frame(minWidth: 64, minHeight: 54)
+        .background(over ? Color.red : Color(.systemBackground), in: Capsule())
         .shadow(radius: 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
