@@ -29,7 +29,17 @@ import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import com.musafirat.yolarkadasi.net.RoadReports
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
@@ -68,6 +78,7 @@ fun MapLayer(
     destination: Place?,
     parkedCar: Pair<Double, Double>?,
     peers: List<Pair<Double, Double>>,
+    reports: List<RoadReports.Report>,
     isNavigating: Boolean,
     dark: Boolean,
     followRequest: Int,
@@ -160,6 +171,19 @@ fun MapLayer(
         )
     }
 
+    // En az 3 kişinin onayladığı trafik / polis / kaza ihbarları.
+    LaunchedEffect(style, reports) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("reports")?.setGeoJson(
+            FeatureCollection.fromFeatures(reports.map { r ->
+                Feature.fromGeometry(Point.fromLngLat(r.longitude, r.latitude)).apply {
+                    addStringProperty("tur", r.kind.key)
+                    addStringProperty("etiket", r.kind.title)
+                }
+            })
+        )
+    }
+
     // Önizlemede tüm rotayı göster.
     LaunchedEffect(map, route, isNavigating, bottomPaddingPx) {
         val m = map ?: return@LaunchedEffect
@@ -199,6 +223,7 @@ internal fun addRouteLayers(style: Style) {
     style.addSource(GeoJsonSource("destination"))
     style.addSource(GeoJsonSource("parked"))
     style.addSource(GeoJsonSource("peers"))
+    style.addSource(GeoJsonSource("reports"))
     style.addLayer(
         LineLayer("alternatives-line", "alternatives").withProperties(
             lineColor(android.graphics.Color.parseColor("#9AA9B5")),
@@ -237,6 +262,29 @@ internal fun addRouteLayers(style: Style) {
             circleColor(android.graphics.Color.parseColor("#2E7D32")),
             circleStrokeColor(android.graphics.Color.WHITE),
             circleStrokeWidth(3f),
+        )
+    )
+    style.addLayer(
+        CircleLayer("reports-dot", "reports").withProperties(
+            circleRadius(11f),
+            circleColor(
+                Expression.match(Expression.get("tur"), Expression.literal("polis"),
+                    Expression.color(android.graphics.Color.parseColor("#1565C0")),
+                    Expression.color(android.graphics.Color.parseColor("#F57C00")))
+            ),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
+        )
+    )
+    style.addLayer(
+        SymbolLayer("reports-label", "reports").withProperties(
+            textField(Expression.get("etiket")),
+            textFont(arrayOf("Noto Sans Bold")),
+            textSize(13f),
+            textOffset(arrayOf(0f, 1.4f)),
+            textColor(android.graphics.Color.WHITE),
+            textHaloColor(android.graphics.Color.BLACK),
+            textHaloWidth(1.5f),
         )
     )
     style.addLayer(

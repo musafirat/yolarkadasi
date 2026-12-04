@@ -192,6 +192,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Yönlendirme ekranı")
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
+            Toggle("Alternatif rota düğmesi", Settings.navShowDetourButton)
+            Toggle("İhbar düğmesi (trafik, polis, kaza)", Settings.navShowReportButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
             ManeuverPositionPicker()
             SectionTitle("Kendi sunucum")

@@ -173,6 +173,8 @@ struct NavigationScreenToggles: View {
         Toggle("Tahmini yakıt ve maliyet", isOn: $settings.navShowFuel)
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
+        Toggle("Alternatif rota düğmesi", isOn: $settings.navShowDetourButton)
+        Toggle("İhbar düğmesi (trafik, polis, kaza)", isOn: $settings.navShowReportButton)
         Picker("Kavşak yön oku", selection: $settings.maneuverArrowPosition) {
             ForEach(ManeuverArrowPosition.allCases) { Text($0.title).tag($0) }
         }

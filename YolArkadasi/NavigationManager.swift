@@ -20,6 +20,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private(set) var transportType: MKDirectionsTransportType = .automobile
     /// Önizlemedeki rota seçenekleri (ilki MapKit'in önerdiği). Yönlendirme başlayınca boşalır.
     private(set) var alternatives: [NavRoute] = []
+    /// Yönlendirme sırasında "Alternatif rota" ile bulunan, şimdiki rotadan farklı seçenekler.
+    private(set) var detours: [NavRoute] = []
     /// 2 saatten uzun sürüşte mola önerisi gösterilsin mi.
     var suggestBreak = false
     /// Benzinlik / şarj durağına varıldı: "Ne kadar aldın?" sorulsun.
@@ -180,6 +182,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         stops = []
         alternatives = []
         drivingSince = nil
+        detours = []
+        RoadReports.shared.clear()
         liveEstimate = nil
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
@@ -286,6 +290,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         if !isWalking {
             SpeedMonitor.shared.update(location)
             checkBreak(location)
+            RoadReports.shared.update(location) { speech.speak($0) }
         }
         TripRecorder.shared.add(location)
 
@@ -398,6 +403,31 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                                                    distanceToManeuver: distanceToManeuver,
                                                    eta: eta,
                                                    remainingDistance: remainingDistance)
+    }
+
+    /// Yönlendirme sırasında bulunduğun yerden sıradaki durağa başka rotalar arar.
+    /// Şimdiki rotaya benzeyenler (mesafe farkı %3'ten az) elenir. Bulunamazsa boş döner.
+    func findDetours() async throws -> [NavRoute] {
+        guard isNavigating, let target = stops.first else { return [] }
+        let routes = try await calculateRoutes(to: target, by: transportType, alternates: true)
+        let current = remainingDistance
+        detours = routes.filter { abs($0.distance - current) > max(current * 0.03, 100) }
+        return detours
+    }
+
+    /// "Alternatif rota"dan seçilen rotaya geçer.
+    func switchTo(_ detour: NavRoute) {
+        guard isNavigating, detours.contains(where: { $0 === detour }) else { return }
+        detours = []
+        begin(detour, intro: "Alternatif rotaya geçildi.")
+    }
+
+    /// Alternatif rotanın şimdiki rotaya göre süre farkı: "+4 dk", "−2 dk", "aynı süre".
+    func timeDifference(of detour: NavRoute) -> String {
+        guard let eta else { return "" }
+        let minutes = Int(((Date().addingTimeInterval(detour.expectedTravelTime).timeIntervalSince(eta)) / 60).rounded())
+        if minutes == 0 { return "aynı süre" }
+        return minutes > 0 ? "+\(minutes) dk" : "−\(-minutes) dk"
     }
 
     private func reroute() {

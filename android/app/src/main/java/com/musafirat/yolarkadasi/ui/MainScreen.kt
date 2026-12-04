@@ -86,6 +86,7 @@ import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.QuickActions
 import com.musafirat.yolarkadasi.net.LiveShare
+import com.musafirat.yolarkadasi.net.RoadReports
 import android.widget.Toast
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -224,6 +225,7 @@ fun MainScreen() {
             destination = nav.destination,
             parkedCar = ParkingStore.parkedCar?.let { it.latitude to it.longitude },
             peers = LiveShare.peers.map { it.latitude to it.longitude },
+            reports = RoadReports.reports,
             isNavigating = nav.isNavigating,
             dark = isNight(),
             followRequest = followRequest,
@@ -261,6 +263,10 @@ fun MainScreen() {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
                 Modifier.align(Alignment.TopCenter),
                 onOuting = { screen = Screen.Outing }, onPlan = { cancelPlan = true })
+        }
+
+        if (nav.isNavigating && !nav.isWalking && !navSearch) {
+            NavSideButtons(Modifier.align(Alignment.CenterEnd))
         }
 
         Column(
