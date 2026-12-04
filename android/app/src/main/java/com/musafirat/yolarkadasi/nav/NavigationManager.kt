@@ -95,6 +95,8 @@ object NavigationManager {
     private var isRerouting = false
     private var lastReroute = 0L
     private var lastOffRouteCheck = 0L
+    /** Rota çizgisinde en son üstünde olunan parça; ilerleme hep ileri doğru aranır. */
+    private var progressSegment = 0
     private var listening = false
     private var appVisible = true
     /** Android Auto ekranı açık: uygulama arkadayken de konum dinlensin. */
@@ -194,6 +196,7 @@ object NavigationManager {
         if (!isWalking) SpeedMonitor.prepare(route)
         // İlk adım başlangıç noktasıdır ("... yönünde ilerleyin").
         upcomingIndex = if (route.steps.size > 1) 1 else 0
+        progressSegment = 0
         val step = route.steps[upcomingIndex]
         distanceToManeuver = location?.let { Geo.distance(it.latitude, it.longitude, step.latitude, step.longitude) }
             ?: step.distance
@@ -280,14 +283,44 @@ object NavigationManager {
             checkBreak(location)
         }
         Trips.add(location)
+
+        // Durağın yanına gelindiyse rota sonu biraz uzakta kalsa da varılmış say.
+        val arrivalRadius = if (isWalking) 25.0 else 50.0
+        val stop = stops.firstOrNull()
+        if (stop != null && Geo.distance(location.latitude, location.longitude, stop.latitude, stop.longitude) < arrivalRadius) {
+            arrivedAtStop()
+            return
+        }
+
+        // Manevra noktasının yakınından geçilmediyse (GPS sapması, köşe dönme) sıra takılı kalmasın:
+        // rota çizgisinde geçilen manevraları atla.
+        if (location.hasAccuracy() && location.accuracy < 50) {
+            val segment = Geo.segmentNear(location.latitude, location.longitude, route.points, progressSegment,
+                max(25.0, location.accuracy.toDouble()))
+            if (segment != null) {
+                progressSegment = segment
+                val starts = route.stepPointIndices
+                var next = upcomingIndex
+                while (next < route.steps.size - 1 && starts[next] <= segment) next++
+                if (next > upcomingIndex) {
+                    upcomingIndex = next
+                    val skippedTo = route.steps[next]
+                    distanceToManeuver = Geo.distance(location.latitude, location.longitude, skippedTo.latitude, skippedTo.longitude)
+                    announcedApproach = distanceToManeuver < approachDistance
+                    speech.speak("${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(skippedTo)}")
+                }
+            }
+        }
+
         val step = route.steps[upcomingIndex]
         distanceToManeuver = Geo.distance(location.latitude, location.longitude, step.latitude, step.longitude)
 
         // Hızlı giderken güncellemeler arasında manevra noktası kaçmasın diye eşik hızla büyür.
-        val reachedThreshold = if (isWalking) 15.0 else max(30.0, location.speed * 2.0)
+        val isLastStep = upcomingIndex == route.steps.size - 1
+        val reachedThreshold = if (isLastStep) arrivalRadius else if (isWalking) 15.0 else max(30.0, location.speed * 2.0)
         val now = System.currentTimeMillis()
         if (distanceToManeuver < reachedThreshold) {
-            if (upcomingIndex == route.steps.size - 1) {
+            if (isLastStep) {
                 arrivedAtStop()
                 return
             }

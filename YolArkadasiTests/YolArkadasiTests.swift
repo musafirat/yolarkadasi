@@ -313,3 +313,36 @@ struct ManeuverTests {
         #expect(abs(angle - 90) < 5)
     }
 }
+
+struct RouteProgressTests {
+    /// Kuzeye düz giden, 11 noktalı (~111 m arayla) bir rota; manevralar 0., 5. ve 10. noktada.
+    private func straightRoute() throws -> NavRoute {
+        let latitudes = (0...10).map { 41.0 + Double($0) * 0.001 }
+        let step = { (i: Int, text: String) in
+            "{\"instructions\":\"\(text)\",\"distance\":555,\"startLatitude\":\(latitudes[i]),\"startLongitude\":29.0}"
+        }
+        let json = """
+        {"name":"Test","distance":1110,"expectedTravelTime":120,"isWalking":false,
+         "steps":[\(step(0, "")),\(step(5, "Sola dönün")),\(step(10, "Hedef"))],
+         "latitudes":\(latitudes),"longitudes":\(Array(repeating: 29.0, count: 11))}
+        """
+        return try JSONDecoder().decode(NavRoute.self, from: Data(json.utf8))
+    }
+
+    @Test func stepStartsOnPolyline() throws {
+        #expect(try straightRoute().stepPointIndices == [0, 5, 10])
+    }
+
+    @Test func findsSegmentAhead() throws {
+        let route = try straightRoute()
+        // 6. ile 7. nokta arasında, yoldan ~10 m yanda.
+        let here = CLLocation(latitude: 41.0065, longitude: 29.00012)
+        #expect(route.segment(near: here, from: 0, tolerance: 25) == 6)
+    }
+
+    @Test func noSegmentWhenOffRoute() throws {
+        let route = try straightRoute()
+        let far = CLLocation(latitude: 41.0065, longitude: 29.01)
+        #expect(route.segment(near: far, from: 0, tolerance: 25) == nil)
+    }
+}
