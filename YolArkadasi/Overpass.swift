@@ -6,11 +6,13 @@ enum Overpass {
         let lat: Double?
         let lon: Double?
         let tags: [String: String]?
+        /// "out geom" ile yolların köşe noktaları.
+        let geometry: [Point]?
         /// "out center" ile alanların (ör. okul) orta noktası.
-        let center: Center?
+        let center: Point?
     }
 
-    struct Center: Decodable {
+    struct Point: Decodable {
         let lat: Double
         let lon: Double
     }

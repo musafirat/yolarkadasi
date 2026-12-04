@@ -88,6 +88,44 @@ struct SpeedLimitTests {
         #expect(SpeedMonitor.parseLimit(nil) == nil)
         #expect(SpeedMonitor.parseLimit("none") == nil)
     }
+
+    // Kuzey-güney giden bir yol ve onu dik kesen doğu-batı yolu.
+    private let northSouth = SpeedMonitor.Road(
+        tags: ["highway": "primary", "maxspeed:forward": "70", "maxspeed:backward": "50"],
+        points: [.init(latitude: 41.000, longitude: 29.000), .init(latitude: 41.010, longitude: 29.000)])
+    private let eastWest = SpeedMonitor.Road(
+        tags: ["highway": "residential"],
+        points: [.init(latitude: 41.005, longitude: 28.995), .init(latitude: 41.005, longitude: 29.005)])
+
+    @Test func picksRoadMatchingHeadingAtCrossing() {
+        let crossing = CLLocationCoordinate2D(latitude: 41.005, longitude: 29.0001)
+        let north = SpeedMonitor.limit(on: [eastWest, northSouth], at: crossing, course: 0, urban: false)
+        #expect(north == .init(kmh: 70, isEstimate: false))
+        let south = SpeedMonitor.limit(on: [eastWest, northSouth], at: crossing, course: 180, urban: false)
+        #expect(south == .init(kmh: 50, isEstimate: false))
+        let east = SpeedMonitor.limit(on: [northSouth, eastWest], at: crossing, course: 90, urban: false)
+        #expect(east == .init(kmh: 50, isEstimate: true))
+    }
+
+    @Test func noRoadNearby() {
+        let far = CLLocationCoordinate2D(latitude: 41.02, longitude: 29.02)
+        #expect(SpeedMonitor.limit(on: [northSouth], at: far, course: nil, urban: false) == nil)
+    }
+
+    @Test func legalCategoryTags() {
+        #expect(SpeedMonitor.postedLimit(["maxspeed:type": "TR:rural"], forward: nil) == 90)
+        #expect(SpeedMonitor.postedLimit(["zone:maxspeed": "TR:30"], forward: true) == 30)
+        #expect(SpeedMonitor.postedLimit(["maxspeed": "82", "maxspeed:forward": "60"], forward: nil) == 82)
+    }
+
+    @Test func estimatesByRoadType() {
+        #expect(SpeedMonitor.estimatedLimit(["highway": "motorway"], urban: true) == 120)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "trunk", "oneway": "yes"], urban: false) == 110)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "trunk", "oneway": "yes"], urban: true) == 50)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "secondary"], urban: false) == 90)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "residential"], urban: false) == 50)
+        #expect(SpeedMonitor.estimatedLimit(["highway": "service"], urban: false) == nil)
+    }
 }
 
 @MainActor

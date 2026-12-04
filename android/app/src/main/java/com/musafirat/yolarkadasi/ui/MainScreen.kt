@@ -765,7 +765,8 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
     BottomCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(clock(nav.eta), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(clock(nav.eta) + (nav.remainingTime?.let { " · ${Geo.duration(it)}" } ?: ""),
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("${Geo.short(nav.remainingDistance)} · ${nav.destination?.name.orEmpty()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!nav.isWalking && Settings.navShowFuel.value) Vehicles.estimate(nav.remainingDistance)?.let {

@@ -819,8 +819,8 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if nav.isNavigating, let eta = nav.eta {
-                    Text("Varış \(eta.formatted(date: .omitted, time: .shortened)) · \(formattedDistance(nav.remainingDistance))")
+                if nav.isNavigating, let eta = nav.eta, let remaining = nav.remainingTime {
+                    Text("\(Text(formattedTime(remaining)).bold().foregroundStyle(.primary)) · Varış \(eta.formatted(date: .omitted, time: .shortened)) · \(formattedDistance(nav.remainingDistance))")
                         .foregroundStyle(.secondary)
                 } else {
                     Text("\(formattedDistance(route.distance)) · \(formattedTime(route.expectedTravelTime)) · Varış \(Date().addingTimeInterval(route.expectedTravelTime).formatted(date: .omitted, time: .shortened))")
