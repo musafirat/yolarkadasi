@@ -6,6 +6,7 @@ import android.location.Location
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.musafirat.yolarkadasi.net.Backup
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -19,6 +20,9 @@ object Trips {
         val duration: Double,
         val maxSpeedKmh: Int,
         val walking: Boolean,
+        /** iPhone'dan yedekle gelen başlangıç adı ve yakıt maliyeti (korunur). */
+        val origin: String? = null,
+        val fuelCost: Double? = null,
     ) {
         val averageSpeedKmh: Int get() = if (duration > 0) (distance / duration * 3.6).roundToInt() else 0
     }
@@ -36,8 +40,15 @@ object Trips {
         trips = (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
             Trip(o.getLong("date"), o.getString("destination"), o.getDouble("distance"), o.getDouble("duration"),
-                o.getInt("maxSpeed"), o.optBoolean("walking"))
+                o.getInt("maxSpeed"), o.optBoolean("walking"), o.optString("origin").ifBlank { null },
+                if (o.has("fuelCost")) o.getDouble("fuelCost") else null)
         }
+    }
+
+    /** Yedekten gelen geçmiş (değişiklik sayılmaz). */
+    fun replaceAll(list: List<Trip>) {
+        trips = list.sortedByDescending { it.date }
+        persist()
     }
 
     val totalDistance get() = trips.sumOf { it.distance }
@@ -80,9 +91,18 @@ object Trips {
     }
 
     private fun save() {
+        persist()
+        Backup.changed(Backup.Section.Trips)
+    }
+
+    private fun persist() {
         prefs.edit().putString("trips", JSONArray(trips.take(500).map {
             JSONObject().put("date", it.date).put("destination", it.destination).put("distance", it.distance)
                 .put("duration", it.duration).put("maxSpeed", it.maxSpeedKmh).put("walking", it.walking)
+                .apply {
+                    it.origin?.let { o -> put("origin", o) }
+                    it.fuelCost?.let { c -> put("fuelCost", c) }
+                }
         }).toString()).apply()
     }
 }

@@ -15,6 +15,22 @@ curl https://ALAN_ADI/health   # "ok" dönmeli
 
 Caddy sertifikayı Let's Encrypt'ten kendisi alır ve yeniler.
 
+## Traefik ile kurulum (80/443 zaten Traefik'te ise)
+Caddy dışarıya port açmaz; Traefik `ALAN_ADI`'na gelen istekleri ona yollar, HTTPS sertifikasını Traefik alır.
+Yeni port açmaya gerek yok.
+
+1. DNS: `ALAN_ADI` için sunucunun IP'sine A kaydı (ör. `yol.alanadin.com`).
+2. Traefik'in ağını, giriş noktasını ve sertifika çözücüsünü öğren:
+   ```sh
+   docker network ls                                   # Traefik'in bağlı olduğu ağ (ör. traefik, proxy, web)
+   docker inspect traefik --format '{{json .Args}}'    # --entrypoints.XXX.address=:443 ve --certificatesresolvers.YYY
+   ```
+   (Ayarlar `traefik.yml` dosyasındaysa: `entryPoints` altındaki 443 olanın adı ve `certificatesResolvers` adı.)
+3. `.env` içinde `COMPOSE_FILE`, `TRAEFIK_AGI`, `TRAEFIK_GIRIS`, `TRAEFIK_SERTIFIKA` satırlarını açıp bu adlarla doldur.
+4. `docker compose up -d --build` (harita için ayrıca `./guncelle.sh` ve `docker compose --profile harita up -d`).
+
+Traefik'te `exposedByDefault=false` olsa da çalışır (etiketlerde `traefik.enable=true` var).
+
 Uygulamada: Menü > Ayarlar > Canlı konum bölümüne `https://ALAN_ADI` adresini ve aynı TOKEN'ı yaz.
 
 ## Harita sunucusu (isteğe bağlı)
@@ -49,6 +65,13 @@ Telefondaki çevrimdışı bölgeler zaten 30 günde bir Wi-Fi'de yenilenir, bö
 Uygulamada (Android): Menü > Ayarlar > Kendi sunucum > "Harita, arama ve rota için kullan" aç ve adresi yaz.
 Sunucuya ulaşılamazsa uygulama arama ve rotada kendiliğinden genel servislere döner.
 Harita stilindeki yazı tipi ve simgeler OpenFreeMap'ten gelir (sabit dosyalar).
+
+## Yedekleme ve eşitleme
+Sık kullanılanlar, yolculuk geçmişi, araçlar ve dolum kaydı `/yedek/<kod>` altında, `yedek` Docker biriminde
+dosya olarak saklanır (TOKEN gerekir). Uygulamada: iPhone'da Menü > Yedekleme ve eşitleme,
+Android'de Ayarlar > Kendi sunucum > "Yedekle ve eşitle". Bir cihazda kod oluştur, diğerinde "Bu koda bağlan".
+İlk bağlanışta iki cihazdaki kayıtlar birleşir; sonra her bölümde en son değiştiren cihaz kazanır.
+Yedeği ayrıca saklamak için: `docker compose cp relay:/data/yedek ./yedek-kopya`.
 
 ## Yol ihbarları (trafik, polis, kaza)
 Yönlendirme ekranındaki sarı ünlem düğmesiyle gönderilir, Canlı konum ile aynı adresi ve TOKEN'ı kullanır.

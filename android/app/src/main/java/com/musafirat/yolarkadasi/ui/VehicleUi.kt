@@ -84,7 +84,7 @@ fun VehiclesScreen(onBack: () -> Unit) {
             }
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
-                    editing = Vehicle(System.currentTimeMillis(), "", FuelType.Gasoline, 7.0)
+                    editing = Vehicle(java.util.UUID.randomUUID().toString().uppercase(), "", FuelType.Gasoline, 7.0)
                 }) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Araç ekle") }
                 if (Vehicles.selected != null) {
                     Button(onClick = { logging = true }) {

@@ -1,0 +1,22 @@
+# Sunucuda 80/443'ü zaten Traefik kullanıyorsa bu dosya Caddy'nin portlarını kapatır,
+# Traefik'e "ALAN_ADI gelen istekleri bana yolla" etiketlerini ekler. Kullanım (.env içinde):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+# Böylece her `docker compose ...` komutu (guncelle.sh dahil) iki dosyayı birlikte okur.
+services:
+  caddy:
+    ports: !reset []
+    volumes:
+      - ./Caddyfile.traefik:/etc/caddy/Caddyfile:ro
+    networks: [default, traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_AGI:-traefik}
+      - traefik.http.routers.yolarkadasi.rule=Host(`${ALAN_ADI}`)
+      - traefik.http.routers.yolarkadasi.entrypoints=${TRAEFIK_GIRIS:-websecure}
+      - traefik.http.routers.yolarkadasi.tls=true
+      - traefik.http.routers.yolarkadasi.tls.certresolver=${TRAEFIK_SERTIFIKA:-letsencrypt}
+      - traefik.http.services.yolarkadasi.loadbalancer.server.port=80
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_AGI:-traefik}

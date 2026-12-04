@@ -2,6 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+process.env.YEDEK_DIZINI = fs.mkdtempSync(path.join(os.tmpdir(), 'yedek-'));
 const { handle, rooms, styleCache } = require('./server');
 
 async function withServer(fn) {
@@ -48,6 +52,28 @@ test('harita stili kendi karolarımızı gösterir, şifre istemez', () => withS
   assert.deepEqual(style.sources.openmaptiles.tiles, ['https://harita.ornek.com/tiles/turkiye/{z}/{x}/{y}']);
   assert.equal((await fetch(`${base}/stil/yok`)).status, 404);
   styleCache.clear();
+}));
+
+test('yedek: yeni bölüm yazılır, eskisi üzerine yazamaz', () => withServer(async (base) => {
+  const put = (body, q = '') => fetch(`${base}/yedek/KOD12345${q}`, { method: 'PUT', body: JSON.stringify(body) }).then((r) => r.json());
+  await put({ sections: { trips: { updatedAt: 100, data: [{ date: 1, destination: 'A' }] } } });
+  let doc = await put({ sections: { trips: { updatedAt: 50, data: [] } } });
+  assert.equal(doc.sections.trips.data.length, 1);
+  doc = await put({ sections: { trips: { updatedAt: 200, data: [] } } });
+  assert.equal(doc.sections.trips.data.length, 0);
+  assert.equal((await (await fetch(`${base}/yedek/KOD12345`)).json()).sections.trips.updatedAt, 200);
+}));
+
+test('yedek: ilk eşitlemede iki cihazın verisi birleşir', () => withServer(async (base) => {
+  const put = (body, q = '') => fetch(`${base}/yedek/KOD99999${q}`, { method: 'PUT', body: JSON.stringify(body) }).then((r) => r.json());
+  await put({ sections: { favorites: { updatedAt: 1, data: { home: { name: 'Ev', lat: 41, lon: 29 }, favorites: [{ name: 'Annem', lat: 40, lon: 30 }] } } } });
+  const doc = await put({ sections: { favorites: { updatedAt: 0, data: { favorites: [
+    { name: 'Annemler', lat: 40.0001, lon: 30.0001 }, { name: 'Spor', lat: 39, lon: 32 }] } } } }, '?birlestir=1');
+  const fav = doc.sections.favorites.data;
+  assert.equal(fav.home.name, 'Ev');
+  assert.deepEqual(fav.favorites.map((f) => f.name), ['Annem', 'Spor']);
+  assert.ok(doc.sections.favorites.updatedAt > 1);
+  assert.equal((await fetch(`${base}/yedek/kisa`)).status, 404);
 }));
 
 test('ihbar en az 3 farklı cihaz bildirince görünür', () => withServer(async (base) => {

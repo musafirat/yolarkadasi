@@ -43,6 +43,7 @@ final class FavoritesStore {
         }
         favorites.append(place)
         save(favorites, "favorites")
+        BackupService.shared.changed(.favorites)
     }
 
     /// Aramada yazılanla eşleşen kayıtlı yerler: "ev", "iş" ya da sık kullanılanın adının başı ("ann" → Annemler).
@@ -65,11 +66,13 @@ final class FavoritesStore {
         guard let index = favorites.firstIndex(where: { $0.id == place.id }) else { return }
         favorites[index].icon = icon
         save(favorites, "favorites")
+        BackupService.shared.changed(.favorites)
     }
 
     func removeFavorite(_ place: Place) {
         favorites.removeAll { $0.id == place.id }
         save(favorites, "favorites")
+        BackupService.shared.changed(.favorites)
     }
 
     /// Asıl hedefe varıldı. Aynı yere ikinci kez gidiliyorsa ve kayıtlı değilse eklemeyi öner.
@@ -96,11 +99,23 @@ final class FavoritesStore {
     func setHome(_ place: Place?) {
         home = place.map { Place(name: "Ev", coordinate: $0.coordinate) }
         save(home, "home")
+        BackupService.shared.changed(.favorites)
     }
 
     func setWork(_ place: Place?) {
         work = place.map { Place(name: "İş", coordinate: $0.coordinate) }
         save(work, "work")
+        BackupService.shared.changed(.favorites)
+    }
+
+    /// Yedekten gelen ev, iş ve sık kullanılanlar (değişiklik sayılmaz).
+    func replaceAll(home: Place?, work: Place?, favorites: [Place]) {
+        self.home = home
+        self.work = work
+        self.favorites = favorites
+        save(home, "home")
+        save(work, "work")
+        save(favorites, "favorites")
     }
 
     func addRecent(_ place: Place) {

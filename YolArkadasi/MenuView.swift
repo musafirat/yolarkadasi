@@ -88,6 +88,11 @@ struct MenuView: View {
                     NavigationLink("Aracım ve yakıt") {
                         VehicleView()
                     }
+                    NavigationLink {
+                        BackupView()
+                    } label: {
+                        LabeledContent("Yedekleme ve eşitleme", value: BackupService.shared.enabled ? "Açık" : "")
+                    }
                     NavigationLink("Akaryakıt markalarım") {
                         BrandPickerView(kind: .fuel)
                     }

@@ -262,6 +262,33 @@ struct LiveShareTests {
     }
 }
 
+struct BackupFormatTests {
+    @Test func androidNumericIDRoundTrips() {
+        let uuid = BackupFormat.uuid("1733184000123")
+        #expect(BackupFormat.idString(uuid) == "1733184000123")
+        #expect(BackupFormat.uuid("1733184000123") == uuid)
+    }
+
+    @Test func uuidStaysUUID() {
+        let uuid = UUID()
+        #expect(BackupFormat.idString(uuid) == uuid.uuidString)
+        #expect(BackupFormat.uuid(uuid.uuidString) == uuid)
+    }
+
+    @Test func androidDocumentDecodes() throws {
+        let json = """
+        {"sections":{"trips":{"updatedAt":5,"data":[{"date":1733184000123,"destination":"İş","distance":1200.5,
+        "duration":300,"maxSpeedKmh":80,"walking":false,"origin":null,"fuelCost":null}]},
+        "favorites":{"updatedAt":1,"data":{"home":null,"work":{"name":"İş","subtitle":"","lat":41,"lon":29},"favorites":[]}},
+        "vehicles":"bozuk"}}
+        """
+        let doc = try JSONDecoder().decode(BackupDocument.self, from: Data(json.utf8))
+        #expect(doc.sections.trips?.data.first?.maxSpeedKmh == 80)
+        #expect(doc.sections.favorites?.data.work?.lat == 41)
+        #expect(doc.sections.vehicles == nil)
+    }
+}
+
 struct RouteLearningTests {
     /// (0,0)'dan kuzeye düz giden yol; `bulge` > 0 ise ortası doğuya kayar (başka sokak).
     private func line(bulge: Double = 0, points: Int = 40) -> [CLLocationCoordinate2D] {
