@@ -26,6 +26,9 @@ const MAX_MEMBERS = 8;
 const MAX_BODY = 4096;
 
 const rooms = new Map(); // kod -> Map(uye -> { data, at })
+// Konvoy: odanın ortak mola noktası. kod -> { lat, lon, name, by, at }
+const MOLA_MS = 12 * 60 * 60 * 1000;
+const molas = new Map();
 
 // Harita stili: OpenFreeMap'ten bir kez alınır, vektör kaynağı kendi karolarımıza çevrilir.
 // Yazı tipi ve simgeler OpenFreeMap'te kalır (sabit dosyalar, değişmez).
@@ -91,6 +94,7 @@ function prune(now = Date.now()) {
     }
     if (members.size === 0) rooms.delete(code);
   }
+  for (const [code, mola] of molas) if (!rooms.has(code) || now - mola.at > MOLA_MS) molas.delete(code);
 }
 setInterval(prune, 60 * 1000).unref();
 
@@ -109,6 +113,7 @@ function handle(req, res) {
 
   const [, r, code, member, extra] = url.pathname.split('/');
   if (r !== 'r' || !CODE.test(code || '') || extra !== undefined) return send(res, 404, { error: 'yok' });
+  if (member === '_mola') return handleMola(req, res, code);
   if (member !== undefined && !MEMBER.test(member)) return send(res, 400, { error: 'üye' });
 
   if (req.method === 'GET' && member === undefined) {
@@ -117,7 +122,7 @@ function handle(req, res) {
     const members = rooms.get(code);
     const list = [];
     if (members) for (const [id, m] of members) if (id !== me) list.push({ ...m.data, id, at: m.at });
-    return send(res, 200, { members: list });
+    return send(res, 200, { members: list, mola: molas.get(code) || null });
   }
 
   if (req.method === 'DELETE' && member) {
@@ -158,6 +163,36 @@ function handle(req, res) {
   send(res, 405, { error: 'yöntem' });
 }
 
+// PUT /r/:kod/_mola {lat, lon, name, by, uye} → konvoya mola noktası; DELETE → kaldır. Oda açık olmalı.
+function handleMola(req, res, code) {
+  if (req.method === 'DELETE') {
+    molas.delete(code);
+    return send(res, 200, { ok: true });
+  }
+  if (req.method !== 'PUT') return send(res, 405, { error: 'yöntem' });
+  const chunks = [];
+  let size = 0;
+  req.on('data', (c) => {
+    size += c.length;
+    if (size > MAX_BODY) req.destroy();
+    else chunks.push(c);
+  });
+  req.on('end', () => {
+    let d;
+    try { d = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res, 400, { error: 'json' }); }
+    if (!d || typeof d.lat !== 'number' || typeof d.lon !== 'number') return send(res, 400, { error: 'konum' });
+    if (!rooms.has(code)) return send(res, 404, { error: 'oda yok' });
+    molas.set(code, {
+      lat: d.lat, lon: d.lon,
+      name: String(d.name || 'Mola').slice(0, 100),
+      by: String(d.by || '').slice(0, 50),
+      uye: String(d.uye || '').slice(0, 64),
+      at: Date.now(),
+    });
+    send(res, 200, { ok: true });
+  });
+}
+
 function handleIhbar(req, res, url) {
   if (req.method === 'GET') {
     const lat = Number(url.searchParams.get('lat'));
@@ -184,4 +219,4 @@ function handleIhbar(req, res, url) {
 if (require.main === module) {
   http.createServer(handle).listen(PORT, () => console.log(`Yol Arkadaşı aktarıcı :${PORT}`));
 }
-module.exports = { handle, rooms, prune, localStyle, styleCache };
+module.exports = { handle, rooms, molas, prune, localStyle, styleCache };

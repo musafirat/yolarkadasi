@@ -6,13 +6,13 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 process.env.YEDEK_DIZINI = fs.mkdtempSync(path.join(os.tmpdir(), 'yedek-'));
-const { handle, rooms, styleCache } = require('./server');
+const { handle, rooms, molas, styleCache } = require('./server');
 
 async function withServer(fn) {
   const srv = http.createServer(handle).listen(0);
   await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
-  try { await fn(base); } finally { srv.close(); rooms.clear(); }
+  try { await fn(base); } finally { srv.close(); rooms.clear(); molas.clear(); }
 }
 
 test('iki üye birbirini görür, kendini görmez', () => withServer(async (base) => {
@@ -117,4 +117,19 @@ test('rota sayfası uygulama bağlantısı verir, kötü girdiyi reddeder', () =
   assert.ok(html.includes('Kadıköy &lt;b&gt;'));
   assert.ok(!html.includes('<b>'));
   assert.equal((await fetch(`${base}/rota?hedef=abc`)).status, 400);
+}));
+
+test('konvoy: mola noktası odadaki herkese görünür, kaldırılabilir', () => withServer(async (base) => {
+  const put = (m) => fetch(`${base}/r/KONVOY1/${m}`, { method: 'PUT', body: JSON.stringify({ lat: 41, lon: 29 }) });
+  for (const m of ['uye-aaaa', 'uye-bbbb', 'uye-cccc']) await put(m);
+  const mola = { lat: 40.5, lon: 30.1, name: 'Bolu Dağı tesisleri', by: 'Musa' };
+  assert.equal((await fetch(`${base}/r/YOKODA/_mola`, { method: 'PUT', body: JSON.stringify(mola) })).status, 404);
+  assert.equal((await fetch(`${base}/r/KONVOY1/_mola`, { method: 'PUT', body: JSON.stringify(mola) })).status, 200);
+  let r = await (await fetch(`${base}/r/KONVOY1?me=uye-cccc`)).json();
+  assert.equal(r.members.length, 2);
+  assert.equal(r.mola.name, 'Bolu Dağı tesisleri');
+  assert.equal(r.mola.by, 'Musa');
+  await fetch(`${base}/r/KONVOY1/_mola`, { method: 'DELETE' });
+  r = await (await fetch(`${base}/r/KONVOY1?me=uye-cccc`)).json();
+  assert.equal(r.mola, null);
 }));

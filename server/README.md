@@ -79,6 +79,11 @@ Bir ihbar **en az 3 farklı cihaz** aynı türü 300 m içinde bildirince diğer
 Aynı cihazın tekrar bildirmesi sayılmaz. Bildirimler bellekte tutulur ve kendiliğinden silinir:
 trafik 30 dk, kaza 45 dk, polis 60 dk. Ek kurulum gerekmez.
 
+## Konvoy modu
+Canlı konumda aynı koda en fazla 8 kişi katılır, herkes birbirini haritada görür. Canlı konum ekranındaki
+"Konvoy" bölümünden sıradaki durak ya da bulunduğun yer **mola noktası** olarak önerilir; herkesin haritasında
+mor işaretle görünür ve "rotaya ekleyeyim mi?" diye sorulur. Mola 12 saat sonra ya da oda kapanınca silinir.
+
 ## Rota paylaşımı
 Önizlemedeki menüden "Rotayı paylaş" bir bağlantı gönderir: `https://ALAN_ADI/rota?ad=…&hedef=…`.
 Bağlantı hedef, ara noktalar ve yürüyüş bilgisini içinde taşır; sunucuda bir şey saklanmaz, şifre gerekmez.

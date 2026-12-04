@@ -245,6 +245,7 @@ fun MainScreen() {
             peers = LiveShare.peers.map { it.latitude to it.longitude },
             reports = RoadReports.reports,
             isNavigating = nav.isNavigating,
+            mola = LiveShare.mola?.place,
             dark = isNight(),
             followRequest = followRequest,
             bottomPaddingPx = bottomPanelPx,
@@ -428,6 +429,28 @@ fun MainScreen() {
             dismissButton = {
                 TextButton(onClick = { waypointCandidate = null; preview(place, nav.isWalking) }) { Text("Yeni hedef yap") }
             },
+        )
+    }
+
+    // Konvoy: başkası mola noktası önerince sor.
+    LiveShare.molaToAsk?.let { mola ->
+        AlertDialog(
+            onDismissRequest = { LiveShare.molaToAsk = null },
+            title = { Text("Konvoy molası") },
+            text = { Text("${mola.name} · ${mola.byText}") },
+            confirmButton = {
+                TextButton(onClick = {
+                    LiveShare.molaToAsk = null
+                    scope.launch {
+                        try {
+                            if (nav.route != null) nav.addWaypoint(mola.place) else nav.preview(mola.place, walking = false)
+                        } catch (_: Exception) {
+                            error = "Mola noktasına rota bulunamadı."
+                        }
+                    }
+                }) { Text("Rotaya ekle") }
+            },
+            dismissButton = { TextButton(onClick = { LiveShare.molaToAsk = null }) { Text("Kapat") } },
         )
     }
 

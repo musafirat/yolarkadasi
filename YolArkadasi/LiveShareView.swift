@@ -19,6 +19,7 @@ struct LiveShareView: View {
             if share.enabled {
                 if let code = share.code {
                     activeSection(code)
+                    convoySection
                 } else {
                     startSection
                 }
@@ -62,6 +63,35 @@ struct LiveShareView: View {
             Text("Eşleş")
         } footer: {
             if !serverReady { Text("Önce aşağıya sunucu adresini yaz.") }
+        }
+    }
+
+    /// Konvoy: aynı kodla en fazla 8 kişi; biri mola noktası önerince herkese sorulur.
+    private var convoySection: some View {
+        Section {
+            if let mola = share.mola {
+                LabeledContent("Mola noktası") {
+                    Text("\(mola.name)\n\(mola.byText)").multilineTextAlignment(.trailing)
+                }
+                Button("Molayı kaldır", systemImage: "xmark.circle", role: .destructive) {
+                    Task { await share.clearMola() }
+                }
+            }
+            let nav = NavigationManager.shared
+            if nav.stops.count > 1 {
+                Button("Sıradaki durağı mola noktası öner", systemImage: "cup.and.saucer") {
+                    Task { await share.shareMola(nav.stops[0]) }
+                }
+            }
+            if let here = nav.location {
+                Button("Bulunduğum yeri mola noktası öner", systemImage: "mappin.and.ellipse") {
+                    Task { await share.shareMola(Place(name: "Mola yeri", coordinate: here.coordinate)) }
+                }
+            }
+        } header: {
+            Text("Konvoy")
+        } footer: {
+            Text("Aynı koda en fazla 8 kişi katılabilir. Önerdiğin mola noktası herkesin haritasında görünür, rotasına eklemek isteyip istemediği sorulur.")
         }
     }
 

@@ -18,6 +18,7 @@ import com.google.android.gms.location.Priority
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.nav.NavigationManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,13 @@ object LiveShare {
         val updatedAt: Long,
     )
 
+    /** Konvoy: odadaki birinin herkese önerdiği mola noktası. */
+    data class Mola(val latitude: Double, val longitude: Double, val name: String, val by: String?,
+                    val memberId: String?, val at: Long) {
+        val byText: String get() = if (!by.isNullOrBlank()) "$by önerdi" else "Konvoydan biri önerdi"
+        val place: Place get() = Place(name, "", latitude, longitude)
+    }
+
     /** Paylaşım süreleri; null = ben durdurana kadar. */
     val durations = listOf(
         "Sürekli" to null, "1 saat" to 3_600_000L, "3 saat" to 10_800_000L, "8 saat" to 28_800_000L,
@@ -78,6 +86,11 @@ object LiveShare {
         private set
     var lastError by mutableStateOf<String?>(null)
         private set
+    /** Odanın ortak mola noktası (konvoy). */
+    var mola by mutableStateOf<Mola?>(null)
+        private set
+    /** Başkasının yeni önerdiği, henüz sorulmamış mola: ana ekran "rotaya ekleyeyim mi?" diye sorar. */
+    var molaToAsk by mutableStateOf<Mola?>(null)
 
     val isActive: Boolean get() = code != null
 
@@ -140,6 +153,7 @@ object LiveShare {
         code = null
         until = null
         peers = emptyList()
+        mola = null
         prefs.edit().remove("code").remove("until").apply()
     }
 
@@ -225,7 +239,9 @@ object LiveShare {
                 lastError = "Sunucu adresi geçersiz. Menü > Canlı konum'dan düzelt."
                 return
             }
-            peers = parsePeers(call("GET", getUrl, null))
+            val reply = call("GET", getUrl, null)
+            peers = parsePeers(reply)
+            updateMola(parseMola(reply))
             lastError = null
         } catch (e: HttpException) {
             lastError = when (e.code) {
@@ -236,6 +252,42 @@ object LiveShare {
         } catch (e: Exception) {
             lastError = "Sunucuya bağlanılamadı."
         }
+    }
+
+    private fun updateMola(new: Mola?) {
+        mola = new
+        if (new == null || new.memberId == memberId || prefs.getLong("molaSeen", 0L) == new.at) return
+        prefs.edit().putLong("molaSeen", new.at).apply()
+        molaToAsk = new
+    }
+
+    /** Konvoydaki herkese mola noktası önerir (öncekinin yerine geçer). */
+    fun shareMola(place: Place) {
+        val target = molaUrl() ?: return
+        scope.launch {
+            try {
+                val body = JSONObject().put("lat", place.latitude).put("lon", place.longitude)
+                    .put("name", place.name).put("by", name).put("uye", memberId)
+                call("PUT", target, body.toString())
+                sync()
+            } catch (e: Exception) {
+                lastError = "Mola noktası gönderilemedi."
+            }
+        }
+    }
+
+    fun clearMola() {
+        val target = molaUrl() ?: return
+        mola = null
+        scope.launch { runCatching { call("DELETE", target, null) } }
+    }
+
+    private fun molaUrl(): String? = url(member = true)?.substringBeforeLast('/')?.plus("/_mola")
+
+    fun parseMola(json: String): Mola? {
+        val m = JSONObject(json).optJSONObject("mola") ?: return null
+        return Mola(m.getDouble("lat"), m.getDouble("lon"), m.optString("name").ifBlank { "Mola" },
+            m.optString("by").ifBlank { null }, m.optString("uye").ifBlank { null }, m.optLong("at"))
     }
 
     private fun url(member: Boolean): String? {

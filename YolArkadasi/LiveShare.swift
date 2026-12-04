@@ -33,6 +33,21 @@ final class LiveShare: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// Konvoy: odadaki birinin herkese önerdiği mola noktası.
+    struct Mola: Codable, Equatable {
+        var lat: Double
+        var lon: Double
+        var name: String
+        var by: String?
+        var uye: String?
+        /// Sunucunun kayıt zamanı (Unix milisaniye).
+        var at: Double
+
+        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+        var place: Place { Place(name: name, coordinate: coordinate) }
+        var byText: String { by?.isEmpty == false ? "\(by!) önerdi" : "Konvoydan biri önerdi" }
+    }
+
     /// Paylaşım süreleri; nil = ben durdurana kadar.
     static let durations: [(title: String, seconds: TimeInterval?)] = [
         ("Sürekli (ben durdurana kadar)", nil), ("1 saat", 3600), ("3 saat", 3 * 3600), ("8 saat", 8 * 3600)
@@ -54,6 +69,10 @@ final class LiveShare: NSObject, CLLocationManagerDelegate {
     private(set) var until: Date?
     private(set) var peers: [Peer] = []
     private(set) var lastError: String?
+    /// Odanın ortak mola noktası (konvoy).
+    private(set) var mola: Mola?
+    /// Başkasının yeni önerdiği, henüz sorulmamış mola: ana ekran "rotaya ekleyeyim mi?" diye sorar.
+    var molaToAsk: Mola?
 
     var isActive: Bool { code != nil }
 
@@ -138,10 +157,40 @@ final class LiveShare: NSObject, CLLocationManagerDelegate {
         clearSession()
     }
 
+    private func updateMola(_ new: Mola?) {
+        mola = new
+        let seenKey = "liveShareMolaSeen"
+        guard let new, new.uye != memberID, defaults.double(forKey: seenKey) != new.at else { return }
+        defaults.set(new.at, forKey: seenKey)
+        molaToAsk = new
+    }
+
+    /// Konvoydaki herkese mola noktası önerir (öncekinin yerine geçer).
+    func shareMola(_ place: Place) async {
+        guard var put = request(path: "_mola", method: "PUT") else { return }
+        let body: [String: Any] = ["lat": place.latitude, "lon": place.longitude, "name": place.name,
+                                   "by": name, "uye": memberID]
+        put.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        put.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            try Self.check(try await URLSession.shared.data(for: put))
+            await sync()
+        } catch {
+            lastError = (error as? ShareError)?.message ?? "Sunucuya bağlanılamadı."
+        }
+    }
+
+    func clearMola() async {
+        guard let delete = request(path: "_mola", method: "DELETE") else { return }
+        _ = try? await URLSession.shared.data(for: delete)
+        mola = nil
+    }
+
     private func clearSession() {
         code = nil
         until = nil
         peers = []
+        mola = nil
         defaults.removeObject(forKey: "liveShareCode")
         defaults.removeObject(forKey: "liveShareUntil")
     }
@@ -188,8 +237,10 @@ final class LiveShare: NSObject, CLLocationManagerDelegate {
                 return
             }
             let data = try Self.check(try await URLSession.shared.data(for: get))
-            struct Reply: Decodable { var members: [Peer] }
-            peers = try JSONDecoder().decode(Reply.self, from: data).members
+            struct Reply: Decodable { var members: [Peer]; var mola: Mola? }
+            let reply = try JSONDecoder().decode(Reply.self, from: data)
+            peers = reply.members
+            updateMola(reply.mola)
             lastError = nil
         } catch {
             lastError = (error as? ShareError)?.message ?? "Sunucuya bağlanılamadı."
@@ -210,10 +261,14 @@ final class LiveShare: NSObject, CLLocationManagerDelegate {
     }
 
     private func request(method: String, member: Bool) -> URLRequest? {
+        request(path: member ? memberID : nil, method: method)
+    }
+
+    private func request(path suffix: String?, method: String) -> URLRequest? {
         guard let code else { return nil }
         let base = serverURL.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         var path = "\(base)/r/\(code)"
-        if member { path += "/\(memberID)" } else { path += "?me=\(memberID)" }
+        if let suffix { path += "/\(suffix)" } else { path += "?me=\(memberID)" }
         guard base.hasPrefix("http"), let url = URL(string: path) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.httpMethod = method
