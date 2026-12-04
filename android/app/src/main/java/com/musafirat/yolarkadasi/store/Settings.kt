@@ -32,6 +32,9 @@ object Settings {
     val suggestFrequentRoute = Flag("suggestFrequentRoute", true)
     /** 2 saatten uzun sürüşte mola önerisi. */
     val breakReminder = Flag("breakReminder", true)
+    /** Rota üzerindeki okul bölgesi ve yaya geçidi uyarıları (ayrı ayrı kapatılabilir). */
+    val warnSchoolZones = Flag("warnSchoolZones", true)
+    val warnCrossings = Flag("warnCrossings", true)
     // Gezi modu önerileri.
     val suggestBreakfast = Flag("suggestBreakfast", true)
     val suggestDinner = Flag("suggestDinner", true)

@@ -193,6 +193,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             OwnServerSettings()
             SectionTitle("Sürüş")
             Toggle("2 saatte bir mola öner", Settings.breakReminder)
+            Toggle("Okul bölgesi uyarısı", Settings.warnSchoolZones)
+            Toggle("Yaya geçidi uyarısı", Settings.warnCrossings)
             Toggle("Gün batımından sonra gece modu", Settings.autoNightMode)
             SectionTitle("Akaryakıt markaları")
             ChoiceEditor(Settings.fuelBrands, "Marka ekle")

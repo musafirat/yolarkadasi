@@ -164,6 +164,8 @@ struct NavigationScreenToggles: View {
         Toggle("Hız göstergesi ve hız sınırı", isOn: $settings.navShowSpeed)
         Toggle("Radar ekle düğmesi", isOn: $settings.navShowRadarButton)
         Toggle("2 saatte bir mola önerisi", isOn: $settings.breakReminder)
+        Toggle("Okul bölgesi uyarısı", isOn: $settings.warnSchoolZones)
+        Toggle("Yaya geçidi uyarısı", isOn: $settings.warnCrossings)
         Picker("Gece modu", selection: $settings.nightMode) {
             ForEach(NightModeSetting.allCases) { Text($0.title).tag($0) }
         }

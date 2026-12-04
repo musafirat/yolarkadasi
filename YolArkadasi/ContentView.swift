@@ -123,6 +123,7 @@ struct ContentView: View {
                 if let step = nav.upcomingStep {
                     maneuverBanner(step)
                 }
+                HazardBanner()
                 if !nav.isNavigating || searchWhileNavigating {
                     searchPanel
                 }

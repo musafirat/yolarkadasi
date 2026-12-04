@@ -223,3 +223,29 @@ struct LiveShareTests {
         #expect(peer.etaDate == Date(timeIntervalSince1970: 1_800_000_000))
     }
 }
+
+@MainActor
+struct HazardTests {
+    @Test func classifiesTags() {
+        #expect(HazardMonitor.kind(for: ["amenity": "school"]) == .school)
+        #expect(HazardMonitor.kind(for: ["amenity": "kindergarten"]) == .school)
+        #expect(HazardMonitor.kind(for: ["hazard": "school_zone"]) == .school)
+        #expect(HazardMonitor.kind(for: ["highway": "crossing", "crossing": "uncontrolled"]) == .crossing)
+        #expect(HazardMonitor.kind(for: ["highway": "crossing"]) == .crossing)
+    }
+
+    @Test func skipsSignalledCrossings() {
+        #expect(HazardMonitor.kind(for: ["highway": "crossing", "crossing": "traffic_signals"]) == nil)
+        #expect(HazardMonitor.kind(for: ["highway": "crossing", "crossing_signals": "yes"]) == nil)
+        #expect(HazardMonitor.kind(for: ["highway": "crossing", "crossing": "no"]) == nil)
+        #expect(HazardMonitor.kind(for: ["amenity": "cafe"]) == nil)
+    }
+
+    @Test func distancesAlongRoute() {
+        let points = [0.0, 0.001, 0.002].map { CLLocation(latitude: 41, longitude: 29 + $0) }
+        let along = HazardMonitor.cumulativeDistances(points)
+        #expect(along.count == 3)
+        #expect(along[0] == 0)
+        #expect(abs(along[2] - 2 * along[1]) < 1)
+    }
+}

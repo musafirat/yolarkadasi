@@ -6,6 +6,13 @@ enum Overpass {
         let lat: Double?
         let lon: Double?
         let tags: [String: String]?
+        /// "out center" ile alanların (ör. okul) orta noktası.
+        let center: Center?
+    }
+
+    struct Center: Decodable {
+        let lat: Double
+        let lon: Double
     }
 
     private struct Response: Decodable {

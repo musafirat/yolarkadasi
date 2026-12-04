@@ -17,6 +17,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var previewedOptions: [NavRoute] = []
     private var sessionTrip: CPTrip?
     private var breakAlertShown = false
+    private var shownHazard: HazardMonitor.Alert?
 
     private var nav: NavigationManager { .shared }
 
@@ -77,6 +78,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 ]
             }
             showBreakAlertIfNeeded()
+            showHazardAlertIfNeeded()
             guard let session, let step = nav.upcomingStep else { return }
             let timeRemaining = max(0, (nav.eta ?? Date()).timeIntervalSinceNow)
             if sessionStepIndex != nav.upcomingIndex {
@@ -166,6 +168,22 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             duration: 20
         )
         mapTemplate.present(navigationAlert: alert, animated: true)
+    }
+
+    /// Okul bölgesi / yaya geçidi: telefondaki şeridin CarPlay karşılığı, birkaç saniye görünür.
+    private func showHazardAlertIfNeeded() {
+        guard let alert = HazardMonitor.shared.alert, alert != shownHazard,
+              mapTemplate.currentNavigationAlert == nil else { return }
+        shownHazard = alert
+        let navigationAlert = CPNavigationAlert(
+            titleVariants: [alert.kind.title],
+            subtitleVariants: alert.distance >= 20 ? ["\(alert.distance) m ileride"] : [],
+            image: UIImage(systemName: alert.kind.symbol),
+            primaryAction: CPAlertAction(title: "Tamam", style: .default) { _ in },
+            secondaryAction: nil,
+            duration: 6
+        )
+        mapTemplate.present(navigationAlert: navigationAlert, animated: true)
     }
 
     // MARK: - CPMapTemplateDelegate

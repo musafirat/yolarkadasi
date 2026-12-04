@@ -15,6 +15,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.LocalGasStation
@@ -45,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.nav.Geo
+import com.musafirat.yolarkadasi.nav.HazardMonitor
 import com.musafirat.yolarkadasi.nav.NavigationManager
 import com.musafirat.yolarkadasi.nav.SpeedMonitor
 import com.musafirat.yolarkadasi.net.PoiKind
@@ -153,6 +165,39 @@ fun SpeedBadge(modifier: Modifier = Modifier) {
                 Text("${SpeedMonitor.speedKmh}", fontWeight = FontWeight.Bold, fontSize = 22.sp,
                     color = if (over) Color.White else MaterialTheme.colorScheme.onSurface)
                 Text("km/s", fontSize = 10.sp, color = if (over) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Yönlendirme ekranının üstünde birkaç saniye görünen "Okul bölgesi" / "Yaya geçidi" uyarısı. */
+@Composable
+fun HazardBanner(modifier: Modifier = Modifier) {
+    val current = HazardMonitor.alert
+    // Kapanırken içerik boşalmasın diye son uyarı hatırlanır.
+    val last = remember { arrayOfNulls<HazardMonitor.Alert>(1) }
+    if (current != null) last[0] = current
+    AnimatedVisibility(current != null, modifier, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
+        val alert = last[0] ?: return@AnimatedVisibility
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(14.dp), shadowElevation = 6.dp) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp).background(Color(0xFFFFD600), RoundedCornerShape(8.dp))
+                        .border(3.dp, Color(0xFFD32F2F), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (alert.kind == HazardMonitor.Kind.School) Icons.Filled.School else Icons.AutoMirrored.Filled.DirectionsWalk,
+                        null, tint = Color.Black)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(alert.kind.title, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    if (alert.distance >= 20) {
+                        Text("${alert.distance} m ileride", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
