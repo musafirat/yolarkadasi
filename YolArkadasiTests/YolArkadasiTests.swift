@@ -261,3 +261,55 @@ struct LiveShareTests {
         #expect(peer.etaDate == Date(timeIntervalSince1970: 1_800_000_000))
     }
 }
+
+struct ManeuverTests {
+    private func kind(_ text: String, _ angle: Double? = nil) -> ManeuverKind {
+        Maneuver.classify(text, angle: angle, isLast: false).kind
+    }
+
+    @Test func turnsFromText() {
+        #expect(kind("Sağa dönün, Atatürk Caddesi", 88) == .right)
+        #expect(kind("Sola dönün", -92) == .left)
+        #expect(kind("Turn left onto Main St", -95) == .left)
+        #expect(kind("Hafif sağa dönün", 30) == .slightRight)
+        #expect(kind("Sağa dönün", 140) == .sharpRight)
+    }
+
+    @Test func streetNamesDoNotPickSide() {
+        // "Sağlık" sokak adı "sağ" sayılmamalı; açıdan sola dönüş bulunmalı.
+        #expect(kind("Sağlık Sokağı'na dönün", -85) == .left)
+    }
+
+    @Test func forksAndExits() {
+        #expect(kind("Solda kalın", -12) == .keepLeft)
+        #expect(kind("Keep right at the fork", 10) == .keepRight)
+        #expect(kind("Sağdan devam edin", 15) == .keepRight)
+        #expect(kind("Ankara çıkışını kullanın", 25) == .exitRight)
+        #expect(kind("Take exit 12 on the left", -20) == .exitLeft)
+    }
+
+    @Test func roundaboutExitNumber() {
+        let m = Maneuver.classify("Döner kavşakta 2. çıkıştan çıkın", angle: 40, isLast: false)
+        #expect(m.kind == .roundabout)
+        #expect(m.exit == 2)
+        #expect(Maneuver.classify("At the roundabout, take the third exit", angle: nil, isLast: false).exit == 3)
+    }
+
+    @Test func geometryFallbackAndArrival() {
+        #expect(kind("Devam edin", 3) == .straight)
+        #expect(kind("", -100) == .left)
+        #expect(kind("", 175) == .uTurn)
+        #expect(Maneuver.classify("Hedef sağda", angle: 10, isLast: true).kind == .arrive)
+    }
+
+    @Test func turnAngleSign() throws {
+        // Kuzeye gidip doğuya (sağa) dönen yol.
+        let points = [
+            CLLocationCoordinate2D(latitude: 41.0000, longitude: 29.0000),
+            CLLocationCoordinate2D(latitude: 41.0005, longitude: 29.0000),
+            CLLocationCoordinate2D(latitude: 41.0005, longitude: 29.0007),
+        ]
+        let angle = try #require(Maneuver.turnAngle(points, at: 1))
+        #expect(abs(angle - 90) < 5)
+    }
+}

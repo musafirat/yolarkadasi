@@ -48,6 +48,19 @@ object Settings {
     /** Yakıt tahmini önizlemede hep görünür; yönlendirmede varsayılan kapalı. */
     val navShowFuel = Flag("navShowFuel", false)
 
+    /** Kavşak/çatal yön okunun yeri: "left", "center", "right" ya da "banner" (yalnızca başlıkta küçük). */
+    val maneuverArrowPosition = Option("maneuverArrowPosition", "left")
+
+    class Option(private val key: String, private val default: String) {
+        private var state: MutableState<String>? = null
+        var value: String
+            get() = (state ?: mutableStateOf(prefs.getString(key, default) ?: default).also { state = it }).value
+            set(v) {
+                (state ?: mutableStateOf(v).also { state = it }).value = v
+                prefs.edit().putString(key, v).apply()
+            }
+    }
+
     val defaultFuelBrands = listOf(
         "Opet", "Shell", "Petrol Ofisi", "BP", "TotalEnergies", "Aytemiz", "Lukoil",
         "Türkiye Petrolleri", "Alpet", "Kadoil", "Moil", "Sunpet", "GO",

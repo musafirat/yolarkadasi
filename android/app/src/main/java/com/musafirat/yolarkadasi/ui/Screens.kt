@@ -189,6 +189,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            ManeuverPositionPicker()
             SectionTitle("Kendi sunucum")
             OwnServerSettings()
             SectionTitle("Sürüş")
