@@ -63,6 +63,39 @@ final class NavRoute: Codable {
         }
     }
 
+    /// Her adımın başladığı noktanın rota çizgisindeki sırası.
+    private(set) lazy var stepPointIndices: [Int] = {
+        let coordinates = zip(latitudes, longitudes).map { CLLocationCoordinate2D(latitude: $0, longitude: $1) }
+        var searchFrom = 0
+        return steps.map { step in
+            let index = Self.nearestIndex(to: step.startLocation.coordinate, in: coordinates, from: searchFrom)
+            searchFrom = index
+            return index
+        }
+    }()
+
+    /// Konumun rota çizgisinde hangi parçanın (i → i+1) üstünde olduğu. `from` parçasından ileriye bakılır,
+    /// `tolerance` metreden yakın ilk parça grubunun en yakını seçilir; böylece rota kendine yaklaşsa da geri atlamaz.
+    func segment(near location: CLLocation, from: Int, tolerance: CLLocationDistance) -> Int? {
+        guard latitudes.count > 1 else { return nil }
+        let p = MKMapPoint(location.coordinate)
+        var best: Int?, bestDistance = CLLocationDistance.infinity
+        for i in max(0, from)..<(latitudes.count - 1) {
+            let a = MKMapPoint(CLLocationCoordinate2D(latitude: latitudes[i], longitude: longitudes[i]))
+            let b = MKMapPoint(CLLocationCoordinate2D(latitude: latitudes[i + 1], longitude: longitudes[i + 1]))
+            let dx = b.x - a.x, dy = b.y - a.y
+            let lengthSquared = dx * dx + dy * dy
+            let t = lengthSquared > 0 ? min(max(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared, 0), 1) : 0
+            let d = p.distance(to: MKMapPoint(x: a.x + t * dx, y: a.y + t * dy))
+            if d <= tolerance {
+                if d < bestDistance { best = i; bestDistance = d }
+            } else if best != nil {
+                break
+            }
+        }
+        return best
+    }
+
     /// Adımın başladığı nokta rota çizgisinde hangi sırada (adımlar sırayla ilerlediği için `from`dan aranır).
     private static func nearestIndex(to target: CLLocationCoordinate2D, in coordinates: [CLLocationCoordinate2D], from: Int) -> Int {
         let here = CLLocation(latitude: target.latitude, longitude: target.longitude)

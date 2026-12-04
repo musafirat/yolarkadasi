@@ -42,6 +42,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var liveEstimate: (time: TimeInterval, distance: CLLocationDistance)?
     @ObservationIgnored private var lastEstimateRefresh = Date.distantPast
     @ObservationIgnored private var isRefreshingEstimate = false
+    /// Rota çizgisinde en son üstünde olunan parça; ilerleme hep ileri doğru aranır.
+    @ObservationIgnored private var progressSegment = 0
 
     /// Asıl hedef (son durak).
     var destination: Place? { stops.last }
@@ -218,6 +220,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         // Yeni rota az önce hesaplandı; süresi zaten güncel.
         liveEstimate = nil
         lastEstimateRefresh = Date()
+        progressSegment = 0
         if !isWalking {
             Task { await SpeedMonitor.shared.prepare(for: route) }
         }
@@ -286,13 +289,40 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         }
         TripRecorder.shared.add(location)
 
+        // Durağın yanına gelindiyse rota sonu biraz uzakta kalsa da varılmış say.
+        let arrivalRadius: CLLocationDistance = isWalking ? 25 : 50
+        if let stop = stops.first,
+           location.distance(from: CLLocation(latitude: stop.latitude, longitude: stop.longitude)) < arrivalRadius {
+            arrivedAtStop()
+            return
+        }
+
+        // Manevra noktasının yakınından geçilmediyse (GPS sapması, köşe dönme) sıra takılı kalmasın:
+        // rota çizgisinde geçilen manevraları atla.
+        if location.horizontalAccuracy >= 0, location.horizontalAccuracy < 50,
+           let segment = route.segment(near: location, from: progressSegment,
+                                       tolerance: max(25, location.horizontalAccuracy)) {
+            progressSegment = segment
+            let starts = route.stepPointIndices
+            var next = upcomingIndex
+            while next < route.steps.count - 1, starts[next] <= segment { next += 1 }
+            if next > upcomingIndex {
+                upcomingIndex = next
+                let skippedTo = route.steps[next]
+                distanceToManeuver = location.distance(from: skippedTo.startLocation)
+                announcedApproach = distanceToManeuver < approachDistance
+                speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(skippedTo.instructions)")
+            }
+        }
+
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.distance(from: step.startLocation)
 
         // Hızlı giderken güncellemeler arasında manevra noktası kaçmasın diye eşik hızla büyür.
-        let reachedThreshold = isWalking ? 15 : max(30, location.speed * 2)
+        let isLastStep = upcomingIndex == route.steps.count - 1
+        let reachedThreshold = isLastStep ? arrivalRadius : (isWalking ? 15 : max(30, location.speed * 2))
         if distanceToManeuver < reachedThreshold {
-            if upcomingIndex == route.steps.count - 1 {
+            if isLastStep {
                 arrivedAtStop()
                 return
             }
