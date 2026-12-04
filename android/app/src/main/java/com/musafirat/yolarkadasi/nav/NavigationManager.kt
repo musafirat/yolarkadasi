@@ -357,7 +357,7 @@ object NavigationManager {
         if (!isWalking) {
             SpeedMonitor.update(location)
             checkBreak(location)
-            RoadReports.update(location) { speech.speak(it) }
+            RoadReports.update(location) { speech.speak(it, VoiceKind.Warning) }
         }
         Trips.add(location)
         if (!isWalking) PreferredRoutes.add(location)
@@ -385,7 +385,8 @@ object NavigationManager {
                     val skippedTo = route.steps[next]
                     distanceToManeuver = Geo.distance(location.latitude, location.longitude, skippedTo.latitude, skippedTo.longitude)
                     announcedApproach = distanceToManeuver < approachDistance
-                    speech.speak("${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(skippedTo)}")
+                    speech.speak("${Geo.spoken(distanceToManeuver)} sonra ${spokenInstruction(skippedTo)}",
+                        callKind(skippedTo, announcedApproach))
                 }
             }
         }

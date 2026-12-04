@@ -317,7 +317,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         if !isWalking {
             SpeedMonitor.shared.update(location)
             checkBreak(location)
-            RoadReports.shared.update(location) { speech.speak($0) }
+            RoadReports.shared.update(location) { speech.speak($0, kind: .warning) }
         }
         TripRecorder.shared.add(location)
         if !isWalking { PreferredRoutes.shared.add(location) }
@@ -344,7 +344,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                 let skippedTo = route.steps[next]
                 distanceToManeuver = location.distance(from: skippedTo.startLocation)
                 announcedApproach = distanceToManeuver < approachDistance
-                speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(skippedTo.instructions)")
+                speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(skippedTo.instructions)",
+                             kind: callKind(for: skippedTo, final: announcedApproach))
             }
         }
 
