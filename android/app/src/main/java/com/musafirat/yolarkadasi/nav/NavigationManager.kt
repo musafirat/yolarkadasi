@@ -48,9 +48,9 @@ object NavigationManager {
     var alternatives by mutableStateOf<List<NavRoute>>(emptyList())
         private set
     var isNavigating by mutableStateOf(false)
+        private set
     /** Yönlendirme sırasında "Alternatif rota" ile bulunan, şimdiki rotadan farklı seçenekler. */
     var detours by mutableStateOf<List<NavRoute>>(emptyList())
-        private set
         private set
     var isWalking by mutableStateOf(false)
         private set
