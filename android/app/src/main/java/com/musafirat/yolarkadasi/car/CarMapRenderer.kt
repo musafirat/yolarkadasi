@@ -12,6 +12,7 @@ import com.musafirat.yolarkadasi.nav.NavigationManager
 import com.musafirat.yolarkadasi.ui.lightStyleUrl
 import com.musafirat.yolarkadasi.ui.activateLocation
 import com.musafirat.yolarkadasi.ui.addRouteLayers
+import com.musafirat.yolarkadasi.ui.applyTraffic
 import com.musafirat.yolarkadasi.ui.featureOf
 import com.musafirat.yolarkadasi.ui.follow
 import org.maplibre.android.maps.MapLibreMap
@@ -60,6 +61,7 @@ class CarMapRenderer(private val carContext: CarContext) : SurfaceCallback {
             m.uiSettings.isLogoEnabled = false
             m.setStyle(Style.Builder().fromUri(lightStyleUrl())) { s ->
                 addRouteLayers(s)
+                applyTraffic(s)
                 activateLocation(p.context, m, s)
                 follow(m, true)
                 map = m

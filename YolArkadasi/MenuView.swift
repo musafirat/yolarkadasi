@@ -205,6 +205,16 @@ struct RoutePreferenceToggles: View {
         Toggle("Ücretli yollardan kaçın", isOn: $settings.avoidTolls)
         Toggle("Otoyollardan kaçın", isOn: $settings.avoidHighways)
         Toggle("Haritada trafik", isOn: $settings.showTraffic)
+        TextField("TomTom anahtarı (isteğe bağlı)", text: $settings.tomtomKey)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        Text("developer.tomtom.com adresinden ücretsiz anahtar alınır. Girilirse varış süresi TomTom'un güncel trafiğine göre hesaplanır.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        Toggle("İstanbul'da olağan trafik (İBB)", isOn: $settings.ibbTraffic)
+        Text("İstanbul'da rota, İBB verisine göre o saatin olağan trafiğiyle renklenir. Kendi sunucun gerekir (Canlı konum adresi).")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         Toggle("Sık gittiğim yolu öğren", isOn: $settings.learnRoutes)
         if !PreferredRoutes.shared.isEmpty || cleared {
             Button("Öğrenilen yolları sil", role: .destructive) {

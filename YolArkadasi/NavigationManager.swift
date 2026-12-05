@@ -241,7 +241,14 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         }
         let response = try await MKDirections(request: request).calculate()
         guard !response.routes.isEmpty else { throw MKError(.directionsNotFound) }
-        return response.routes.prefix(3).map { NavRoute($0) }
+        let routes = response.routes.prefix(3).map { NavRoute($0) }
+        // TomTom anahtarı varsa süreler onun güncel trafiğine göre ayarlanır (önerilen rotanınki TomTom'unkine eşitlenir).
+        if transportType == .automobile, let from = location?.coordinate,
+           let tomtom = await TomTomService.travelTime(from: from, to: place.coordinate),
+           let factor = TomTomService.factor(tomtom: tomtom, apple: routes[0].expectedTravelTime) {
+            routes.forEach { $0.scaleTravelTime(by: factor) }
+        }
+        return routes
     }
 
     private func begin(_ route: NavRoute, intro: String) {
@@ -402,9 +409,14 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         let routeNow = route
         Task {
             defer { isRefreshingEstimate = false }
-            guard let response = try? await MKDirections(request: request).calculateETA(),
-                  isNavigating, route === routeNow else { return }
-            liveEstimate = (response.expectedTravelTime, distanceNow)
+            var time = try? await MKDirections(request: request).calculateETA().expectedTravelTime
+            // TomTom anahtarı varsa onun güncel trafikli süresi tercih edilir.
+            if transportType == .automobile, let from = location?.coordinate,
+               let tomtom = await TomTomService.travelTime(from: from, to: target.coordinate) {
+                time = tomtom
+            }
+            guard let time, isNavigating, route === routeNow else { return }
+            liveEstimate = (time, distanceNow)
             onChange?()
         }
     }
