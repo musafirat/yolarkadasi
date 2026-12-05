@@ -42,6 +42,12 @@ final class SettingsStore {
     // Rota tercihleri (varsayılan kapalı).
     var avoidTolls: Bool { didSet { defaults.set(avoidTolls, forKey: "avoidTolls") } }
     var avoidHighways: Bool { didSet { defaults.set(avoidHighways, forKey: "avoidHighways") } }
+    /// Haritada trafik yoğunluğu renkleri (Apple Haritalar verisi).
+    var showTraffic: Bool { didSet { defaults.set(showTraffic, forKey: "showTraffic") } }
+    /// TomTom geliştirici anahtarı; boşsa TomTom kullanılmaz.
+    var tomtomKey: String { didSet { defaults.set(tomtomKey, forKey: "tomtomKey") } }
+    /// İstanbul'da rotayı İBB verisiyle olağan trafiğe göre renklendir (kendi sunucu gerekir).
+    var ibbTraffic: Bool { didSet { defaults.set(ibbTraffic, forKey: "ibbTraffic") } }
     /// Sık gidilen yerlere hangi yoldan gidildiğini öğrenip "Tercih ettiğiniz rota" olarak öner (varsayılan açık).
     var learnRoutes: Bool { didSet { defaults.set(learnRoutes, forKey: "learnRoutes") } }
 
@@ -93,6 +99,9 @@ final class SettingsStore {
         avoidTolls = UserDefaults.standard.bool(forKey: "avoidTolls")
         avoidHighways = UserDefaults.standard.bool(forKey: "avoidHighways")
         breakReminder = flag("breakReminder")
+        showTraffic = flag("showTraffic")
+        tomtomKey = UserDefaults.standard.string(forKey: "tomtomKey") ?? ""
+        ibbTraffic = flag("ibbTraffic")
         learnRoutes = flag("learnRoutes")
         // Eski "Gün batımında gece modu" anahtarı kapalıysa telefonun ayarıyla başla.
         nightMode = UserDefaults.standard.string(forKey: "nightMode").flatMap(NightModeSetting.init)

@@ -89,6 +89,14 @@ mor işaretle görünür ve "rotaya ekleyeyim mi?" diye sorulur. Mola 12 saat so
 Bağlantı hedef, ara noktalar ve yürüyüş bilgisini içinde taşır; sunucuda bir şey saklanmaz, şifre gerekmez.
 Açan kişi "Yol Arkadaşı'nda aç" ile uygulamada önizlemeyi görür; uygulaması yoksa Apple/Google Haritalar düğmeleri var.
 
+## İstanbul trafiği (İBB)
+
+Sunucu açılınca ve 30 günde bir İBB Açık Veri Portalı'nın "Saatlik Trafik Yoğunluk Veri Seti"nden son iki ayı
+(ayda ~140 MB) indirip İstanbul'un saatlik olağan trafik profilini üretir ve `GET /trafik/profil` ile verir
+(şifresiz, kişisel veri yok). Uygulamalar TomTom anahtarı yokken İstanbul'da rotayı buna göre renklendirir.
+İlk üretim birkaç dakika sürer; `docker compose logs relay` içinde "trafik profili: … hücre" satırı görünür.
+Kapatmak için `.env` içine `IBB_TRAFIK=0` yaz. Veri: İBB Açık Veri Lisansı.
+
 ## Docker'sız
 Node 18+ yeterli: `TOKEN=... PORT=8080 node server.js`. iPhone düz `http` adresine bağlanmaz,
 önüne HTTPS veren bir ters vekil (Caddy, nginx) koy.

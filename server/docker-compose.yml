@@ -6,7 +6,8 @@ services:
     restart: unless-stopped
     environment:
       TOKEN: ${TOKEN}
-    volumes: [yedek:/data/yedek]
+      IBB_TRAFIK: ${IBB_TRAFIK:-1}
+    volumes: [yedek:/data/yedek, trafik:/data/trafik]
   caddy:
     image: caddy:2
     restart: unless-stopped
@@ -55,3 +56,4 @@ services:
 volumes:
   caddy_data:
   yedek:
+  trafik:

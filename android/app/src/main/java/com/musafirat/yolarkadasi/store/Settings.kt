@@ -25,6 +25,10 @@ object Settings {
     val avoidHighways = Flag("avoidHighways", false)
     /** Sık gidilen yerlere hangi yoldan gidildiğini öğrenip "Tercih ettiğiniz rota" olarak öner. */
     val learnRoutes = Flag("learnRoutes", true)
+    /** Haritada trafik renkleri (TomTom anahtarı girildiyse). */
+    val showTraffic = Flag("showTraffic", true)
+    /** İstanbul'da İBB verisiyle olağan trafik (kendi sunucu gerekir; TomTom anahtarı varsa o kullanılır). */
+    val ibbTraffic = Flag("ibbTraffic", true)
 
     /** Aynı yere ikinci kez gidince "sık kullanılanlara ekleyeyim mi?" sorusu. */
     val suggestFavorites = Flag("suggestFavorites", true)
@@ -67,6 +71,9 @@ object Settings {
 
     /** Kavşak/çatal yön okunun yeri: "left", "center", "right" ya da "banner" (yalnızca başlıkta küçük). */
     val maneuverArrowPosition = Option("maneuverArrowPosition", "left")
+
+    /** TomTom geliştirici anahtarı; boşsa TomTom kullanılmaz. */
+    val tomtomKey = Option("tomtomKey", "")
 
     class Option(private val key: String, private val default: String) {
         private var state: MutableState<String>? = null
