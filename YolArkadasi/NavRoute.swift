@@ -37,10 +37,6 @@ final class NavRoute: Codable {
         return MKPolyline(coordinates: &coordinates, count: coordinates.count)
     }()
 
-    var coordinates: [CLLocationCoordinate2D] {
-        zip(latitudes, longitudes).map { CLLocationCoordinate2D(latitude: $0, longitude: $1) }
-    }
-
     /// Süreyi güncel trafiğe göre (TomTom) ayarlar.
     func scaleTravelTime(by factor: Double) {
         expectedTravelTime *= factor
