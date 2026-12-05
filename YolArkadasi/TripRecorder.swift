@@ -12,6 +12,8 @@ struct Trip: Codable, Identifiable {
     var maxSpeedKmh: Int
     /// Seçili araca göre tahmini yakıt maliyeti (TL). Yürüyüşte ve araç yokken nil.
     var fuelCost: Double?
+    /// Android'den yedekle gelen yürüyüş bilgisi (korunur).
+    var walking: Bool?
 
     var averageSpeedKmh: Int {
         duration > 0 ? Int((distance / duration * 3.6).rounded()) : 0
@@ -111,7 +113,18 @@ final class TripRecorder {
         save()
     }
 
+    /// Yedekten gelen geçmiş (değişiklik sayılmaz).
+    func replaceAll(_ list: [Trip]) {
+        trips = list.sorted { $0.date > $1.date }
+        persist()
+    }
+
     private func save() {
+        persist()
+        BackupService.shared.changed(.trips)
+    }
+
+    private func persist() {
         if let data = try? JSONEncoder().encode(trips) {
             UserDefaults.standard.set(data, forKey: key)
         }

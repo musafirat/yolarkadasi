@@ -6,4 +6,6 @@ data class Place(
     val subtitle: String,
     val latitude: Double,
     val longitude: Double,
+    /** iPhone'da seçilen simge (yedekten gelir, Android'de gösterilmez ama korunur). */
+    val icon: String? = null,
 )

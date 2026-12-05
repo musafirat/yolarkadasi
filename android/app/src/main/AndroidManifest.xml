@@ -32,6 +32,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Paylaşılan rota: sunucudaki sayfanın "Yol Arkadaşı'nda aç" düğmesi. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yolarkadasi" android:host="rota" />
+            </intent-filter>
         </activity>
 
         <service

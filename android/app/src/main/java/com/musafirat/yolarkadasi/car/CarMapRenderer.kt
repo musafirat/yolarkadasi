@@ -9,7 +9,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import com.musafirat.yolarkadasi.nav.NavigationManager
-import com.musafirat.yolarkadasi.ui.STYLE_URL
+import com.musafirat.yolarkadasi.ui.lightStyleUrl
 import com.musafirat.yolarkadasi.ui.activateLocation
 import com.musafirat.yolarkadasi.ui.addRouteLayers
 import com.musafirat.yolarkadasi.ui.featureOf
@@ -58,7 +58,7 @@ class CarMapRenderer(private val carContext: CarContext) : SurfaceCallback {
         view.getMapAsync { m ->
             m.uiSettings.isAttributionEnabled = false
             m.uiSettings.isLogoEnabled = false
-            m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
+            m.setStyle(Style.Builder().fromUri(lightStyleUrl())) { s ->
                 addRouteLayers(s)
                 activateLocation(p.context, m, s)
                 follow(m, true)

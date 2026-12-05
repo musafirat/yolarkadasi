@@ -41,6 +41,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,7 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
+import com.musafirat.yolarkadasi.store.PreferredRoutes
 import com.musafirat.yolarkadasi.store.Settings
+import com.musafirat.yolarkadasi.nav.VoiceMode
+import androidx.compose.material3.RadioButton
 import com.musafirat.yolarkadasi.parking.ParkingDetector
 import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
@@ -180,10 +188,25 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Rota")
             Toggle("Ücretli yollardan kaçın", Settings.avoidTolls)
             Toggle("Otoyollardan kaçın", Settings.avoidHighways)
+            Toggle("Sık gittiğim yolu öğren", Settings.learnRoutes)
+            Text("Aynı yere aynı yoldan iki kez gidince o yol \"Tercih ettiğiniz rota\" olarak önerilir. " +
+                "Sürülen yollar yalnızca telefonda tutulur.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp))
+            var cleared by remember { mutableStateOf(PreferredRoutes.isEmpty) }
+            TextButton(onClick = { PreferredRoutes.clear(); cleared = true }, enabled = !cleared,
+                modifier = Modifier.padding(horizontal = 8.dp)) { Text("Öğrenilen yolları sil") }
+            SectionTitle("Sesli bildirim")
+            VoiceModeOptions()
             SectionTitle("Yönlendirme ekranı")
             Toggle("Hız göstergesi ve hız sınırı", Settings.navShowSpeed)
             Toggle("Radar ekle düğmesi", Settings.navShowRadarButton)
+            Toggle("Alternatif rota düğmesi", Settings.navShowDetourButton)
+            Toggle("İhbar düğmesi (trafik, polis, kaza)", Settings.navShowReportButton)
             Toggle("Kalan yol için yakıt tahmini", Settings.navShowFuel)
+            ManeuverPositionPicker()
+            SectionTitle("Kendi sunucum")
+            OwnServerSettings()
             SectionTitle("Sürüş")
             Toggle("2 saatte bir mola öner", Settings.breakReminder)
             Toggle("Gün batımından sonra gece modu", Settings.autoNightMode)
@@ -201,6 +224,75 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Hafta sonu haritada Gezi düğmesi", Settings.showWeekendTourButton)
         }
     }
+}
+
+@Composable
+private fun OwnServerSettings() {
+    val share = com.musafirat.yolarkadasi.net.LiveShare
+    var url by remember { mutableStateOf(share.serverUrl) }
+    var token by remember { mutableStateOf(share.token) }
+    OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true,
+        label = { Text("Sunucu adresi (https://…)") },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+    OutlinedTextField(value = token, onValueChange = { token = it }, singleLine = true,
+        label = { Text("Sunucu şifresi (TOKEN, varsa)") },
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+    if (url.trim() != share.serverUrl || token.trim() != share.token) {
+        TextButton(onClick = { share.updateServer(url.trim()); share.updateToken(token.trim()) },
+            modifier = Modifier.padding(horizontal = 12.dp)) { Text("Kaydet") }
+    }
+    SmallHint("Canlı konum ile aynı sunucu. Kurulum: server/README.md")
+    Toggle("Harita, arama ve rota için kullan", Settings.ownMapServer)
+    if (Settings.ownMapServer.value) SmallHint("Sunucuya ulaşılamazsa genel servisler kullanılır.")
+    BackupSettings()
+}
+
+@Composable
+private fun BackupSettings() {
+    val backup = com.musafirat.yolarkadasi.net.Backup
+    var joinCode by remember { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Yedekle ve eşitle", modifier = Modifier.weight(1f))
+        Switch(checked = backup.enabled, onCheckedChange = { on ->
+            if (!on) backup.turnOff() else if (backup.code.isNotEmpty()) backup.setUp(backup.code)
+            else backup.setUp(null)
+        })
+    }
+    SmallHint("Sık kullanılanlar, geçmiş, araçlar ve dolum kaydı sunucuna yedeklenir. Aynı yedek kodunu giren iPhone ve Android cihazlar eşitlenir.")
+    if (!backup.enabled) return
+    Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Yedek kodu: ", style = MaterialTheme.typography.bodyMedium)
+        Text(backup.code.chunked(4).joinToString("-"), fontWeight = FontWeight.Bold,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.weight(1f))
+        TextButton(onClick = { backup.syncSoon() }, enabled = !backup.syncing) {
+            Text(if (backup.syncing) "Eşitleniyor…" else "Şimdi eşitle")
+        }
+    }
+    val status = backup.lastError ?: if (backup.lastSync > 0)
+        "Son eşitleme: " + SimpleDateFormat("d MMM HH:mm", Locale("tr", "TR")).format(Date(backup.lastSync))
+    else null
+    status?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall,
+            color = if (backup.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    }
+    Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = joinCode, onValueChange = { joinCode = it }, singleLine = true,
+            label = { Text("Başka cihazın yedek kodu") }, modifier = Modifier.weight(1f))
+        TextButton(onClick = { backup.setUp(joinCode); joinCode = "" },
+            enabled = backup.normalize(joinCode).length >= 8) { Text("Bağlan") }
+    }
+    SmallHint("Bağlanınca iki cihazdaki kayıtlar birleşir, hiçbiri silinmez.")
+}
+
+@Composable
+private fun SmallHint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
 @Composable
@@ -224,6 +316,23 @@ private fun ParkingToggle() {
                 ParkingDetector.stop(context)
             }
         })
+    }
+}
+
+@Composable
+private fun VoiceModeOptions() {
+    VoiceMode.entries.forEach { mode ->
+        Row(
+            Modifier.fillMaxWidth().clickable { Settings.voiceMode = mode }.padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(mode.title)
+                Text(mode.detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            RadioButton(selected = Settings.voiceMode == mode, onClick = { Settings.voiceMode = mode })
+        }
     }
 }
 

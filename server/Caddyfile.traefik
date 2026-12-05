@@ -1,0 +1,24 @@
+# Traefik arkasında: HTTPS'i Traefik yapar, Caddy yalnızca içeride 80'de yolları dağıtır.
+{
+	auto_https off
+	servers {
+		# Traefik'in gönderdiği X-Forwarded-Proto/Host korunsun (harita stili https adres üretsin).
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode gzip
+	handle_path /valhalla/* {
+		reverse_proxy valhalla:8002
+	}
+	handle_path /photon/* {
+		reverse_proxy photon:2322
+	}
+	handle_path /tiles/* {
+		reverse_proxy martin:3000
+	}
+	handle {
+		reverse_proxy relay:8080
+	}
+}

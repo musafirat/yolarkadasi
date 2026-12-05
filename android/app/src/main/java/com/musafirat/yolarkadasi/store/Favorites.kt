@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.nav.Geo
+import com.musafirat.yolarkadasi.net.Backup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -50,21 +51,35 @@ object Favorites {
         val named = name?.trim()?.takeIf { it.isNotEmpty() }?.let { place.copy(name = it) } ?: place
         favorites = favorites + named
         saveList("favorites", favorites)
+        Backup.changed(Backup.Section.Favorites)
     }
 
     fun removeFavorite(place: Place) {
         favorites = favorites.filter { it != place }
         saveList("favorites", favorites)
+        Backup.changed(Backup.Section.Favorites)
     }
 
     fun saveHome(place: Place?) {
         home = place?.copy(name = "Ev", subtitle = "")
         save("home", home)
+        Backup.changed(Backup.Section.Favorites)
     }
 
     fun saveWork(place: Place?) {
         work = place?.copy(name = "İş", subtitle = "")
         save("work", work)
+        Backup.changed(Backup.Section.Favorites)
+    }
+
+    /** Yedekten gelen ev, iş ve sık kullanılanlar (değişiklik sayılmaz). */
+    fun replaceAll(home: Place?, work: Place?, favorites: List<Place>) {
+        this.home = home
+        this.work = work
+        this.favorites = favorites
+        save("home", home)
+        save("work", work)
+        saveList("favorites", favorites)
     }
 
     fun addRecent(place: Place) {
@@ -97,11 +112,12 @@ object Favorites {
 
     private fun key(place: Place) = String.format(Locale.US, "%.3f,%.3f", place.latitude, place.longitude)
 
-    private fun toJson(p: Place) = JSONObject()
+    fun toJson(p: Place): JSONObject = JSONObject()
         .put("name", p.name).put("subtitle", p.subtitle).put("lat", p.latitude).put("lon", p.longitude)
+        .apply { p.icon?.let { put("icon", it) } }
 
-    private fun fromJson(o: JSONObject) =
-        Place(o.getString("name"), o.optString("subtitle"), o.getDouble("lat"), o.getDouble("lon"))
+    fun fromJson(o: JSONObject) = Place(o.getString("name"), if (o.isNull("subtitle")) "" else o.optString("subtitle"), o.getDouble("lat"),
+        o.getDouble("lon"), if (o.isNull("icon")) null else o.optString("icon").ifBlank { null })
 
     private fun save(key: String, place: Place?) {
         prefs.edit().apply { if (place == null) remove(key) else putString(key, toJson(place).toString()) }.apply()

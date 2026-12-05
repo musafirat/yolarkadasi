@@ -148,6 +148,35 @@ private fun ActiveShare(code: String) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text("Paylaşımı durdur", color = MaterialTheme.colorScheme.error)
     }
+    ConvoySection()
+}
+
+/** Konvoy: aynı koda en fazla 8 kişi; biri mola noktası önerince herkese sorulur. */
+@Composable
+private fun ConvoySection() {
+    val nav = com.musafirat.yolarkadasi.nav.NavigationManager
+    SectionTitle("Konvoy")
+    LiveShare.mola?.let { mola ->
+        Text("Mola noktası: ${mola.name}", fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 20.dp))
+        Hint(mola.byText)
+        TextButton(onClick = { LiveShare.clearMola() }, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Text("Molayı kaldır", color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (nav.stops.size > 1) {
+        OutlinedButton(onClick = { LiveShare.shareMola(nav.stops.first()) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Text("Sıradaki durağı mola noktası öner")
+        }
+    }
+    nav.location?.let { here ->
+        OutlinedButton(onClick = { LiveShare.shareMola(com.musafirat.yolarkadasi.Place("Mola yeri", "", here.latitude, here.longitude)) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Text("Bulunduğum yeri mola noktası öner")
+        }
+    }
+    Hint("Aynı koda en fazla 8 kişi katılabilir. Önerdiğin mola noktası herkesin haritasında görünür, rotasına eklemek isteyip istemediği sorulur.")
 }
 
 /** Haritada eşleşen kişiler; dokununca harita o kişiye gider. */

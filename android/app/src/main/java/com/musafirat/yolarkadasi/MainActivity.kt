@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.musafirat.yolarkadasi.nav.NavigationManager
+import com.musafirat.yolarkadasi.net.Backup
+import com.musafirat.yolarkadasi.net.RouteShare
 import com.musafirat.yolarkadasi.ui.MainScreen
 import com.musafirat.yolarkadasi.ui.YolTheme
 
@@ -51,6 +53,11 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(QuickActions.EXTRA_GO)
             QuickActions.pending = it
         }
+        val uri = intent?.data
+        if (uri != null) {
+            RouteShare.parse(uri)?.let { RouteShare.pending = it }
+            intent.data = null
+        }
         if (intent?.getBooleanExtra(ParkingDetector.EXTRA_TAKE_PHOTO, false) == true) {
             intent.removeExtra(ParkingDetector.EXTRA_TAKE_PHOTO)
             ParkingStore.requestPhoto = true
@@ -62,6 +69,7 @@ class MainActivity : ComponentActivity() {
         NavigationManager.setAppVisible(true)
         ParkingDetector.start(this)
         QuickActions.updateShortcuts(this)
+        Backup.syncSoon()
     }
 
     override fun onStop() {

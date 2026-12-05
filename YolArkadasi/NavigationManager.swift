@@ -20,6 +20,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     private(set) var transportType: MKDirectionsTransportType = .automobile
     /// Önizlemedeki rota seçenekleri (ilki MapKit'in önerdiği). Yönlendirme başlayınca boşalır.
     private(set) var alternatives: [NavRoute] = []
+    /// Önizlemede, buradan oraya alışkanlık hâline gelmiş yolu izleyen seçenek (varsa `alternatives` içinde).
+    private(set) var preferredRoute: NavRoute?
+    /// Yönlendirme sırasında "Alternatif rota" ile bulunan, şimdiki rotadan farklı seçenekler.
+    private(set) var detours: [NavRoute] = []
     /// 2 saatten uzun sürüşte mola önerisi gösterilsin mi.
     var suggestBreak = false
     /// Benzinlik / şarj durağına varıldı: "Ne kadar aldın?" sorulsun.
@@ -38,6 +42,12 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var lastOffRouteCheck = Date.distantPast
     @ObservationIgnored private var drivingSince: Date?
     @ObservationIgnored private var stoppedSince: Date?
+    /// Son güncel süre tahmini ve o an sıradaki durağa kalan mesafe.
+    @ObservationIgnored private var liveEstimate: (time: TimeInterval, distance: CLLocationDistance)?
+    @ObservationIgnored private var lastEstimateRefresh = Date.distantPast
+    @ObservationIgnored private var isRefreshingEstimate = false
+    /// Rota çizgisinde en son üstünde olunan parça; ilerleme hep ileri doğru aranır.
+    @ObservationIgnored private var progressSegment = 0
 
     /// Asıl hedef (son durak).
     var destination: Place? { stops.last }
@@ -49,11 +59,20 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         return distanceToManeuver + route.steps.dropFirst(upcomingIndex).reduce(0) { $0 + $1.distance }
     }
 
+    /// Sıradaki durağa kalan süre. Yolda giderken Apple'ın güncel trafikli tahmini düzenli yenilenir;
+    /// iki yenileme arasında kalan mesafeyle orantılı azalır.
+    var remainingTime: TimeInterval? {
+        guard let route else { return nil }
+        if isNavigating, let liveEstimate, liveEstimate.distance > 0 {
+            return liveEstimate.time * min(1, remainingDistance / liveEstimate.distance)
+        }
+        let ratio = route.distance > 0 ? remainingDistance / route.distance : 1
+        return route.expectedTravelTime * ratio
+    }
+
     /// Tahmini varış saati (sıradaki durağa).
     var eta: Date? {
-        guard let route else { return nil }
-        let ratio = route.distance > 0 ? remainingDistance / route.distance : 1
-        return Date().addingTimeInterval(route.expectedTravelTime * ratio)
+        remainingTime.map { Date().addingTimeInterval($0) }
     }
 
     var upcomingStep: NavRoute.Step? {
@@ -74,18 +93,17 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.requestWhenInUseAuthorization()
     }
 
-    func say(_ text: String) {
-        speech.speak(text)
+    /// Varsayılan tür kullanıcının dokunuşuna yanıttır; uyarılar `.warning` ile çağırmalı.
+    func say(_ text: String, kind: VoiceKind = .feedback) {
+        speech.speak(text, kind: kind)
     }
 
-    /// Sesli yönlendirmeyi aç/kapa. Kapatınca o an okunan cümle de susar.
-    func setMuted(_ muted: Bool) {
-        SettingsStore.shared.voiceMuted = muted
-        if muted {
-            speech.stop()
-        } else if let step = upcomingStep {
-            speech.speak("Sesli yönlendirme açık. \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
-        }
+    /// Sesli bildirim modunu değiştirir. Sessize alınca o an okunan cümle de susar.
+    func setVoiceMode(_ mode: VoiceMode) {
+        SettingsStore.shared.voiceMode = mode
+        speech.stop()
+        guard mode != .silent else { return }
+        speech.speak("Sesli bildirim: \(mode.title).", kind: .feedback)
     }
 
     // MARK: - Rota
@@ -99,6 +117,23 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         route = routes[0]
         alternatives = routes
         FavoritesStore.shared.addRecent(place)
+        onChange?()
+        if transportType == .automobile { Task { await suggestPreferredRoute(to: place, options: routes) } }
+    }
+
+    /// Aynı yere aynı yoldan en az iki kez gidildiyse o yolu "Tercih ettiğiniz rota" olarak öne çıkarır.
+    private func suggestPreferredRoute(to place: Place, options: [NavRoute]) async {
+        guard SettingsStore.shared.learnRoutes, let here = location,
+              let track = PreferredRoutes.shared.habitualTrack(from: here.coordinate, to: place.coordinate),
+              let preferred = await PreferredRoutes.shared.route(following: track, options: options, to: place),
+              // Bu arada başka yere rota istendiyse ya da yola çıkıldıysa dokunma.
+              !isNavigating, stops == [place], alternatives.first === options.first else { return }
+        if !alternatives.contains(where: { $0 === preferred }) {
+            alternatives.insert(preferred, at: 0)
+        }
+        preferredRoute = preferred
+        // Kullanıcı henüz başka seçeneğe geçmediyse alışık olduğu yolu seç.
+        if route === options.first { route = preferred }
         onChange?()
     }
 
@@ -127,7 +162,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
     func addWaypoint(_ place: Place) async throws {
         let newRoute = try await calculateRoute(to: place, by: transportType)
         stops.insert(place, at: 0)
+        // Ara noktalı yolculuk alışılmış yolu temsil etmez.
+        PreferredRoutes.shared.discard()
         alternatives = []
+        preferredRoute = nil
         if isNavigating {
             begin(newRoute, intro: "Ara nokta eklendi.")
         } else {
@@ -142,6 +180,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         guard let route, !route.steps.isEmpty else { return }
         isNavigating = true
         alternatives = []
+        preferredRoute = nil
         drivingSince = Date()
         stoppedSince = nil
         locationManager.activityType = isWalking ? .fitness : .automotiveNavigation
@@ -151,6 +190,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.showsBackgroundLocationIndicator = true
         TripRecorder.shared.begin(destination: destination?.name ?? "Hedef", from: location, walking: isWalking)
+        if isWalking { PreferredRoutes.shared.discard() } else { PreferredRoutes.shared.begin() }
         begin(route, intro: "Rota başladı.")
         if let activityState {
             LiveActivityController.shared.start(destination: destination?.name ?? "Hedef", state: activityState)
@@ -165,9 +205,14 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         route = nil
         stops = []
         alternatives = []
+        preferredRoute = nil
         drivingSince = nil
+        detours = []
+        RoadReports.shared.clear()
+        liveEstimate = nil
         SpeedMonitor.shared.reset()
         TripRecorder.shared.finish()
+        PreferredRoutes.shared.discard()
         LiveActivityController.shared.end()
         onChange?()
     }
@@ -201,6 +246,10 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     private func begin(_ route: NavRoute, intro: String) {
         self.route = route
+        // Yeni rota az önce hesaplandı; süresi zaten güncel.
+        liveEstimate = nil
+        lastEstimateRefresh = Date()
+        progressSegment = 0
         if !isWalking {
             Task { await SpeedMonitor.shared.prepare(for: route) }
         }
@@ -209,7 +258,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.map { $0.distance(from: step.startLocation) } ?? step.distance
         announcedApproach = distanceToManeuver < approachDistance
-        speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
+        speech.speak("\(intro) \(Self.spoken(distanceToManeuver)) sonra \(step.instructions)",
+                     kind: callKind(for: step, final: announcedApproach))
         onChange?()
     }
 
@@ -220,7 +270,8 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         }
         guard stops.count > 1 else {
             let arrived = destination
-            speech.speak("Hedefe ulaştınız.")
+            speech.speak("Hedefe ulaştınız.", kind: .route)
+            PreferredRoutes.shared.finish()
             end()
             if let arrived {
                 FavoritesStore.shared.recordArrival(at: arrived)
@@ -229,7 +280,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             return
         }
         stops.removeFirst()
-        speech.speak("Ara noktaya ulaştınız. Rota \(stops[0].name) için hesaplanıyor.")
+        speech.speak("Ara noktaya ulaştınız. Rota \(stops[0].name) için hesaplanıyor.", kind: .route)
         let next = stops[0]
         Task {
             do {
@@ -237,7 +288,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                 guard isNavigating else { return }
                 begin(newRoute, intro: "")
             } catch {
-                speech.speak("Rota hesaplanamadı.")
+                speech.speak("Rota hesaplanamadı.", kind: .route)
             }
         }
     }
@@ -266,16 +317,46 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
         if !isWalking {
             SpeedMonitor.shared.update(location)
             checkBreak(location)
+            RoadReports.shared.update(location) { speech.speak($0, kind: .warning) }
         }
         TripRecorder.shared.add(location)
+        if !isWalking { PreferredRoutes.shared.add(location) }
+
+        // Durağın yanına gelindiyse rota sonu biraz uzakta kalsa da varılmış say.
+        let arrivalRadius: CLLocationDistance = isWalking ? 25 : 50
+        if let stop = stops.first,
+           location.distance(from: CLLocation(latitude: stop.latitude, longitude: stop.longitude)) < arrivalRadius {
+            arrivedAtStop()
+            return
+        }
+
+        // Manevra noktasının yakınından geçilmediyse (GPS sapması, köşe dönme) sıra takılı kalmasın:
+        // rota çizgisinde geçilen manevraları atla.
+        if location.horizontalAccuracy >= 0, location.horizontalAccuracy < 50,
+           let segment = route.segment(near: location, from: progressSegment,
+                                       tolerance: max(25, location.horizontalAccuracy)) {
+            progressSegment = segment
+            let starts = route.stepPointIndices
+            var next = upcomingIndex
+            while next < route.steps.count - 1, starts[next] <= segment { next += 1 }
+            if next > upcomingIndex {
+                upcomingIndex = next
+                let skippedTo = route.steps[next]
+                distanceToManeuver = location.distance(from: skippedTo.startLocation)
+                announcedApproach = distanceToManeuver < approachDistance
+                speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(skippedTo.instructions)",
+                             kind: callKind(for: skippedTo, final: announcedApproach))
+            }
+        }
 
         let step = route.steps[upcomingIndex]
         distanceToManeuver = location.distance(from: step.startLocation)
 
         // Hızlı giderken güncellemeler arasında manevra noktası kaçmasın diye eşik hızla büyür.
-        let reachedThreshold = isWalking ? 15 : max(30, location.speed * 2)
+        let isLastStep = upcomingIndex == route.steps.count - 1
+        let reachedThreshold = isLastStep ? arrivalRadius : (isWalking ? 15 : max(30, location.speed * 2))
         if distanceToManeuver < reachedThreshold {
-            if upcomingIndex == route.steps.count - 1 {
+            if isLastStep {
                 arrivedAtStop()
                 return
             }
@@ -283,10 +364,12 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
             let next = route.steps[upcomingIndex]
             distanceToManeuver = step.distance
             announcedApproach = step.distance < approachDistance
-            speech.speak("\(Self.spoken(step.distance)) sonra \(next.instructions)")
+            speech.speak("\(Self.spoken(step.distance)) sonra \(next.instructions)",
+                         kind: callKind(for: next, final: announcedApproach))
         } else if !announcedApproach && distanceToManeuver < approachDistance {
             announcedApproach = true
-            speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(step.instructions)")
+            speech.speak("\(Self.spoken(distanceToManeuver)) sonra \(step.instructions)",
+                         kind: callKind(for: step, final: true))
         } else if location.horizontalAccuracy < 50,
                   Date().timeIntervalSince(lastOffRouteCheck) > 3 {
             // Rota çizgisini taramak uzun rotalarda pahalı; 3 saniyede bir yeterli.
@@ -295,8 +378,35 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                 reroute()
             }
         }
+        if Date().timeIntervalSince(lastEstimateRefresh) > 120 { refreshEstimate() }
         if let activityState { LiveActivityController.shared.update(activityState) }
         onChange?()
+    }
+
+    /// Rota başta hesaplanan süreyle kalırsa trafik açıldığında ya da beklenenden hızlı gidince
+    /// varış saati gerçeği yansıtmaz. 2 dakikada bir bulunulan yerden Apple'a güncel süre sorulur.
+    private func refreshEstimate() {
+        guard !isRefreshingEstimate, !isRerouting, let target = stops.first else { return }
+        isRefreshingEstimate = true
+        lastEstimateRefresh = Date()
+        let request = MKDirections.Request()
+        request.source = .forCurrentLocation()
+        request.destination = target.mapItem
+        request.transportType = transportType
+        if transportType == .automobile {
+            let settings = SettingsStore.shared
+            request.tollPreference = settings.avoidTolls ? .avoid : .any
+            request.highwayPreference = settings.avoidHighways ? .avoid : .any
+        }
+        let distanceNow = remainingDistance
+        let routeNow = route
+        Task {
+            defer { isRefreshingEstimate = false }
+            guard let response = try? await MKDirections(request: request).calculateETA(),
+                  isNavigating, route === routeNow else { return }
+            liveEstimate = (response.expectedTravelTime, distanceNow)
+            onChange?()
+        }
     }
 
     /// 2 saat aralıksız sürüşte mola önerir. 10 dakikadan uzun durmak molayı sayılır.
@@ -313,7 +423,7 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
               now.timeIntervalSince(drivingSince) > 2 * 3600 else { return }
         self.drivingSince = now
         suggestBreak = true
-        speech.speak("İki saattir yoldasın. Mola vermek ister misin?")
+        speech.speak("İki saattir yoldasın. Mola vermek ister misin?", kind: .warning)
     }
 
     private var activityState: TripActivityAttributes.ContentState? {
@@ -324,11 +434,36 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
                                                    remainingDistance: remainingDistance)
     }
 
+    /// Yönlendirme sırasında bulunduğun yerden sıradaki durağa başka rotalar arar.
+    /// Şimdiki rotaya benzeyenler (mesafe farkı %3'ten az) elenir. Bulunamazsa boş döner.
+    func findDetours() async throws -> [NavRoute] {
+        guard isNavigating, let target = stops.first else { return [] }
+        let routes = try await calculateRoutes(to: target, by: transportType, alternates: true)
+        let current = remainingDistance
+        detours = routes.filter { abs($0.distance - current) > max(current * 0.03, 100) }
+        return detours
+    }
+
+    /// "Alternatif rota"dan seçilen rotaya geçer.
+    func switchTo(_ detour: NavRoute) {
+        guard isNavigating, detours.contains(where: { $0 === detour }) else { return }
+        detours = []
+        begin(detour, intro: "Alternatif rotaya geçildi.")
+    }
+
+    /// Alternatif rotanın şimdiki rotaya göre süre farkı: "+4 dk", "−2 dk", "aynı süre".
+    func timeDifference(of detour: NavRoute) -> String {
+        guard let eta else { return "" }
+        let minutes = Int(((Date().addingTimeInterval(detour.expectedTravelTime).timeIntervalSince(eta)) / 60).rounded())
+        if minutes == 0 { return "aynı süre" }
+        return minutes > 0 ? "+\(minutes) dk" : "−\(-minutes) dk"
+    }
+
     private func reroute() {
         guard !isRerouting, Date().timeIntervalSince(lastReroute) > 15, let target = stops.first else { return }
         isRerouting = true
         lastReroute = Date()
-        speech.speak("Rota yeniden hesaplanıyor.")
+        speech.speak("Rota yeniden hesaplanıyor.", kind: .route)
         Task {
             defer { isRerouting = false }
             guard let newRoute = try? await calculateRoute(to: target, by: transportType), isNavigating else { return }
@@ -340,6 +475,11 @@ final class NavigationManager: NSObject, CLLocationManagerDelegate {
 
     /// Manevradan bu kadar önce bir kez daha hatırlatılır.
     private var approachDistance: CLLocationDistance { isWalking ? 50 : 150 }
+
+    /// Manevraya yakınken yapılan anons son anonstur; "Sadece kritik dönüşler" modu yalnız onu okur.
+    private func callKind(for step: NavRoute.Step, final: Bool) -> VoiceKind {
+        final ? .finalCall(critical: step.maneuver.kind != .straight) : .earlyCall
+    }
 
     static func spoken(_ meters: CLLocationDistance) -> String {
         if meters >= 1000 {

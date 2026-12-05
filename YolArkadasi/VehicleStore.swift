@@ -293,5 +293,19 @@ final class VehicleStore {
 
     private func persist() {
         if let data = try? JSONEncoder().encode(vehicles) { defaults.set(data, forKey: "vehicles") }
+        BackupService.shared.changed(.vehicles)
+    }
+
+    /// Yedekten gelen araçlar ve dolum kaydı (değişiklik sayılmaz). Tarih hatırlatmaları yeniden kurulur.
+    func replaceAll(vehicles newVehicles: [Vehicle], fuelLog newLog: [FuelEntry]) {
+        let center = UNUserNotificationCenter.current()
+        for vehicle in vehicles {
+            center.removePendingNotificationRequests(withIdentifiers: Self.dateReminderIDs(vehicle))
+        }
+        vehicles = newVehicles
+        fuelLog = newLog.sorted { $0.date > $1.date }
+        if let data = try? JSONEncoder().encode(vehicles) { defaults.set(data, forKey: "vehicles") }
+        if let data = try? JSONEncoder().encode(fuelLog) { defaults.set(data, forKey: "fuelLog") }
+        vehicles.forEach(scheduleDateReminders)
     }
 }

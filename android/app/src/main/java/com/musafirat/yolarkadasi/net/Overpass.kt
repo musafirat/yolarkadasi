@@ -19,8 +19,16 @@ object Overpass {
             Element(lat, lon, tagsOf(e))
         }
 
-    /** Koordinatı olmayan sonuçlar için (ör. "out tags" ile yollar). */
-    suspend fun queryTags(query: String): List<Map<String, String>> = raw(query).map { tagsOf(it) }
+    /** Yol ve köşe noktaları ("out geom"); geometrisi olmayan sonuçlarda `points` boştur. */
+    data class Way(val tags: Map<String, String>, val points: List<Pair<Double, Double>>)
+
+    suspend fun queryWays(query: String): List<Way> = raw(query).map { e ->
+        val geometry = e.optJSONArray("geometry")
+        val points = if (geometry == null) emptyList() else (0 until geometry.length()).mapNotNull { i ->
+            geometry.optJSONObject(i)?.let { it.getDouble("lat") to it.getDouble("lon") }
+        }
+        Way(tagsOf(e), points)
+    }
 
     private fun tagsOf(e: JSONObject): Map<String, String> {
         val tags = mutableMapOf<String, String>()

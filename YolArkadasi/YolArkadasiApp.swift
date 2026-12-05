@@ -18,7 +18,10 @@ struct YolArkadasiApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Appearance.apply() }
+            if phase == .active {
+                Appearance.apply()
+                BackupService.shared.syncSoon()
+            }
         }
     }
 }

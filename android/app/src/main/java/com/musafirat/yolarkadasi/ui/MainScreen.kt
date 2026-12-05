@@ -75,7 +75,6 @@ import androidx.compose.ui.unit.sp
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.NavRoute
 import com.musafirat.yolarkadasi.R
-import androidx.compose.ui.res.painterResource
 import com.musafirat.yolarkadasi.map.OfflineMaps
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.nav.DepartureScheduler
@@ -87,6 +86,8 @@ import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.SavedRoutes
 import com.musafirat.yolarkadasi.QuickActions
 import com.musafirat.yolarkadasi.net.LiveShare
+import com.musafirat.yolarkadasi.net.RoadReports
+import com.musafirat.yolarkadasi.net.RouteShare
 import android.widget.Toast
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -101,6 +102,13 @@ import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.ui.platform.LocalContext
 import com.musafirat.yolarkadasi.nav.Geo
 import com.musafirat.yolarkadasi.nav.NavigationManager
+import com.musafirat.yolarkadasi.nav.VoiceMode
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.musafirat.yolarkadasi.net.PlaceSearch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -108,6 +116,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import org.maplibre.android.maps.MapLibreMap
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import kotlin.math.roundToInt
 
 private enum class Screen { Map, Menu, Offline, PickRegion, Favorites, Settings, History, SavedRoutes, Vehicles, Outing, LiveShare }
 
@@ -168,6 +179,20 @@ fun MainScreen() {
     }
 
     // Ana ekran aracı / kısayol: "eve git" vb. Konum hazır olunca rotayı başlat.
+    // Paylaşılan rota bağlantısı: konum hazır olunca önizlemeye al, "Başlat" kullanıcıda.
+    LaunchedEffect(RouteShare.pending, nav.location != null) {
+        val shared = RouteShare.pending ?: return@LaunchedEffect
+        if (nav.location == null) return@LaunchedEffect
+        RouteShare.pending = null
+        try {
+            nav.preview(shared.destination, shared.walking)
+            // Ara nokta hep en başa eklenir; sondan başlayınca sıra korunur.
+            shared.via.reversed().forEach { nav.addWaypoint(it) }
+        } catch (_: Exception) {
+            error = "Paylaşılan rota hesaplanamadı. İnternet bağlantını kontrol et."
+        }
+    }
+
     LaunchedEffect(QuickActions.pending, nav.location != null) {
         val target = QuickActions.pending ?: return@LaunchedEffect
         if (nav.location == null) return@LaunchedEffect
@@ -218,7 +243,9 @@ fun MainScreen() {
             destination = nav.destination,
             parkedCar = ParkingStore.parkedCar?.let { it.latitude to it.longitude },
             peers = LiveShare.peers.map { it.latitude to it.longitude },
+            reports = RoadReports.reports,
             isNavigating = nav.isNavigating,
+            mola = LiveShare.mola?.place,
             dark = isNight(),
             followRequest = followRequest,
             bottomPaddingPx = bottomPanelPx,
@@ -239,11 +266,26 @@ fun MainScreen() {
             SearchBox(onPick = { navSearch = false; waypointCandidate = it }, onMenu = null,
                 Modifier.align(Alignment.TopCenter), autoFocus = true, onDismiss = { navSearch = false })
         } else if (nav.isNavigating) {
-            ManeuverBanner(Modifier.align(Alignment.TopCenter))
+            val position = Settings.maneuverArrowPosition.value
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                ManeuverBanner(showIcon = position == "banner")
+                val step = nav.upcomingStep
+                if (step != null && position != "banner") {
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = when (position) {
+                        "center" -> Alignment.TopCenter
+                        "right" -> Alignment.TopEnd
+                        else -> Alignment.TopStart
+                    }) { ManeuverCard(step, nav.distanceToManeuver) }
+                }
+            }
         } else if (nav.route == null) {
             SearchBox(onPick = { preview(it, walking = false) }, onMenu = { screen = Screen.Menu },
                 Modifier.align(Alignment.TopCenter),
                 onOuting = { screen = Screen.Outing }, onPlan = { cancelPlan = true })
+        }
+
+        if (nav.isNavigating && !nav.isWalking && !navSearch) {
+            NavSideButtons(Modifier.align(Alignment.CenterEnd))
         }
 
         Column(
@@ -387,6 +429,28 @@ fun MainScreen() {
             dismissButton = {
                 TextButton(onClick = { waypointCandidate = null; preview(place, nav.isWalking) }) { Text("Yeni hedef yap") }
             },
+        )
+    }
+
+    // Konvoy: başkası mola noktası önerince sor.
+    LiveShare.molaToAsk?.let { mola ->
+        AlertDialog(
+            onDismissRequest = { LiveShare.molaToAsk = null },
+            title = { Text("Konvoy molası") },
+            text = { Text("${mola.name} · ${mola.byText}") },
+            confirmButton = {
+                TextButton(onClick = {
+                    LiveShare.molaToAsk = null
+                    scope.launch {
+                        try {
+                            if (nav.route != null) nav.addWaypoint(mola.place) else nav.preview(mola.place, walking = false)
+                        } catch (_: Exception) {
+                            error = "Mola noktasına rota bulunamadı."
+                        }
+                    }
+                }) { Text("Rotaya ekle") }
+            },
+            dismissButton = { TextButton(onClick = { LiveShare.molaToAsk = null }) { Text("Kapat") } },
         )
     }
 
@@ -690,7 +754,11 @@ private fun PreviewPanel(
                 Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, "Kaydet",
                     tint = if (saved) Brand.Bronze else LocalContentColor.current)
             }
-            OverflowMenu(listOf("Sonra çık (saat planla)" to onPlan, "Rotayı kaydet" to onSaveRoute, "Varış saatini paylaş" to onShare))
+            val context = LocalContext.current
+            val canShareRoute = RouteShare.link(nav.stops, nav.isWalking) != null
+            OverflowMenu(listOfNotNull("Sonra çık (saat planla)" to onPlan, "Rotayı kaydet" to onSaveRoute,
+                ("Rotayı paylaş" to { RouteShare.share(context) }).takeIf { canShareRoute },
+                "Varış saatini paylaş" to onShare))
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Kapat") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -700,11 +768,24 @@ private fun PreviewPanel(
                 label = { Text("Yürüyüş") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, Modifier.size(18.dp)) })
         }
-        if (nav.alternatives.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                nav.alternatives.forEachIndexed { i, option ->
-                    FilterChip(selected = option == route, onClick = { nav.select(option) },
-                        label = { Text(if (i == 0) "Önerilen · ${Geo.duration(option.duration)}" else Geo.duration(option.duration)) })
+        if (nav.alternatives.size > 1 || nav.preferredRoute != null) {
+            val preferred = nav.preferredRoute
+            // Tercih edilen rota sonradan başa eklenmiş olabilir: "önerilen", sunucunun ilk seçeneğidir.
+            val suggested = nav.alternatives.firstOrNull { it.name == null }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState())) {
+                nav.alternatives.forEach { option ->
+                    val time = Geo.duration(option.duration)
+                    val label = when {
+                        option === preferred && suggested != null -> {
+                            val extra = ((option.duration - suggested.duration) / 60).roundToInt()
+                            if (extra > 0) "Tercih ettiğiniz · $time (+$extra dk)" else "Tercih ettiğiniz · $time"
+                        }
+                        option === preferred -> "Tercih ettiğiniz · $time"
+                        option === suggested -> "Önerilen · $time"
+                        else -> time
+                    }
+                    FilterChip(selected = option == route, onClick = { nav.select(option) }, label = { Text(label) })
                 }
             }
         }
@@ -735,7 +816,7 @@ private fun StatusPanel(title: String, loading: Boolean, error: String?, onClose
 }
 
 @Composable
-private fun ManeuverBanner(modifier: Modifier = Modifier) {
+private fun ManeuverBanner(showIcon: Boolean, modifier: Modifier = Modifier) {
     val nav = NavigationManager
     val step = nav.upcomingStep ?: return
     Surface(
@@ -746,8 +827,10 @@ private fun ManeuverBanner(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(turnIcon(step.turn)), null, tint = Brand.Cyan, modifier = Modifier.size(52.dp))
-            Spacer(Modifier.width(14.dp))
+            if (showIcon) {
+                ManeuverGlyph(step.turn, step.roundaboutExit, Brand.Cyan, Modifier.size(52.dp))
+                Spacer(Modifier.width(14.dp))
+            }
             Column {
                 Text(Geo.short(nav.distanceToManeuver), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Brand.Cyan)
                 Text(step.instruction, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 3)
@@ -762,13 +845,15 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
     BottomCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(clock(nav.eta), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(clock(nav.eta) + (nav.remainingTime?.let { " · ${Geo.duration(it)}" } ?: ""),
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("${Geo.short(nav.remainingDistance)} · ${nav.destination?.name.orEmpty()}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!nav.isWalking && Settings.navShowFuel.value) Vehicles.estimate(nav.remainingDistance)?.let {
                     Text(it.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            VoiceModeButton()
             if (!nav.isWalking) RoadsideButton(onRoadside)
             OverflowMenu(listOf("Yol üstünde bir yer ara" to onSearch, "Varış saatini paylaş" to onShare))
             Button(
@@ -779,6 +864,35 @@ private fun NavigationBar(onEnd: () -> Unit, onSearch: () -> Unit, onRoadside: (
             ) { Text("Bitir", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         }
     }
+}
+
+/** Yönlendirmede sesli bildirim modunu hızlıca değiştirmek için. */
+@Composable
+private fun VoiceModeButton() {
+    var open by remember { mutableStateOf(false) }
+    val mode = Settings.voiceMode
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(voiceModeIcon(mode), "Sesli bildirim: ${mode.title}")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            VoiceMode.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.title, fontWeight = if (option == mode) FontWeight.Bold else null) },
+                    leadingIcon = { Icon(voiceModeIcon(option), null) },
+                    onClick = { open = false; NavigationManager.setVoiceMode(option) },
+                )
+            }
+        }
+    }
+}
+
+private fun voiceModeIcon(mode: VoiceMode): ImageVector = when (mode) {
+    VoiceMode.All -> Icons.AutoMirrored.Filled.VolumeUp
+    VoiceMode.Directions -> Icons.Filled.Directions
+    VoiceMode.Warnings -> Icons.Filled.Warning
+    VoiceMode.Critical -> Icons.AutoMirrored.Filled.VolumeDown
+    VoiceMode.Silent -> Icons.AutoMirrored.Filled.VolumeOff
 }
 
 @Composable
@@ -807,8 +921,10 @@ fun BottomCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** Manevra ok simgesi (telefon ve araç ekranı). */
 fun turnIcon(turn: NavRoute.Turn): Int = when (turn) {
-    NavRoute.Turn.Left -> R.drawable.ic_turn_left
-    NavRoute.Turn.Right -> R.drawable.ic_turn_right
+    NavRoute.Turn.Left, NavRoute.Turn.SlightLeft, NavRoute.Turn.SharpLeft,
+    NavRoute.Turn.KeepLeft, NavRoute.Turn.ExitLeft -> R.drawable.ic_turn_left
+    NavRoute.Turn.Right, NavRoute.Turn.SlightRight, NavRoute.Turn.SharpRight,
+    NavRoute.Turn.KeepRight, NavRoute.Turn.ExitRight -> R.drawable.ic_turn_right
     NavRoute.Turn.UTurn -> R.drawable.ic_turn_uturn
     NavRoute.Turn.Roundabout -> R.drawable.ic_turn_roundabout
     NavRoute.Turn.Arrive -> R.drawable.ic_turn_arrive

@@ -14,6 +14,7 @@ object Router {
 
     /**
      * @param points Başlangıç, varsa ara noktalar ve hedef: (enlem, boylam).
+     * @param throughVias Ara noktalarda durulmaz, yalnızca oradan geçilir (talimat ve varış anonsu yok).
      * @return İlki önerilen rota olmak üzere seçenekler.
      */
     suspend fun route(
@@ -22,9 +23,14 @@ object Router {
         alternates: Int = 0,
         avoidTolls: Boolean = false,
         avoidHighways: Boolean = false,
+        throughVias: Boolean = false,
     ): List<NavRoute> {
         val request = JSONObject().apply {
-            put("locations", JSONArray(points.map { (lat, lon) -> JSONObject().put("lat", lat).put("lon", lon) }))
+            put("locations", JSONArray(points.mapIndexed { i, (lat, lon) ->
+                JSONObject().put("lat", lat).put("lon", lon).apply {
+                    if (throughVias && i > 0 && i < points.size - 1) put("type", "through")
+                }
+            }))
             put("costing", if (walking) "pedestrian" else "auto")
             put("directions_options", JSONObject().put("language", "tr-TR").put("units", "kilometers"))
             if (!walking && (avoidTolls || avoidHighways)) {
@@ -35,7 +41,10 @@ object Router {
             }
             if (alternates > 0 && points.size == 2) put("alternates", alternates)
         }
-        val json = Http.getJson("$SERVER?json=" + URLEncoder.encode(request.toString(), "UTF-8"))
+        val query = "?json=" + URLEncoder.encode(request.toString(), "UTF-8")
+        // Kendi sunucum açıksa önce o; ulaşılamazsa genel sunucu.
+        val json = OwnServer.base?.let { runCatching { Http.getJson("$it/valhalla/route$query") }.getOrNull() }
+            ?: Http.getJson("$SERVER$query")
         val routes = mutableListOf(parseTrip(json.getJSONObject("trip"), walking))
         json.optJSONArray("alternates")?.let { list ->
             for (i in 0 until list.length()) routes += parseTrip(list.getJSONObject(i).getJSONObject("trip"), walking)
@@ -65,6 +74,7 @@ object Router {
                     latitude = start.first,
                     longitude = start.second,
                     type = type,
+                    roundaboutExit = maneuver.optInt("roundabout_exit_count"),
                 )
             }
             points += shape

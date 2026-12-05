@@ -1,15 +1,57 @@
 # Kurulum: .env dosyasına ALAN_ADI ve TOKEN yaz, sonra `docker compose up -d`.
+# Kendi harita/arama/rota servisi için README.md'deki "Harita sunucusu" bölümüne bak.
 services:
   relay:
     build: .
     restart: unless-stopped
     environment:
       TOKEN: ${TOKEN}
+    volumes: [yedek:/data/yedek]
   caddy:
     image: caddy:2
     restart: unless-stopped
     ports: ["80:80", "443:443"]
-    command: caddy reverse-proxy --from ${ALAN_ADI} --to relay:8080
-    volumes: [caddy_data:/data]
+    environment:
+      ALAN_ADI: ${ALAN_ADI}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+  # --- Harita sunucusu (isteğe bağlı): docker compose --profile harita up -d ---
+  valhalla: # rota
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    profiles: [harita]
+    restart: unless-stopped
+    environment:
+      tile_urls: https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+      use_tiles_ignore_pbf: "False"
+      build_admins: "True"
+      build_time_zones: "True"
+      server_threads: ${VALHALLA_IS_PARCACIGI:-2}
+    volumes: [./veri/valhalla:/custom_files]
+  photon: # arama
+    image: rtuszik/photon-docker:latest
+    profiles: [harita]
+    restart: unless-stopped
+    environment:
+      COUNTRY_CODE: tr
+      UPDATE_STRATEGY: PARALLEL
+      UPDATE_INTERVAL: 720h
+    volumes: [./veri/photon:/photon/photon_data]
+  martin: # harita karoları (veri/karolar/turkiye.pmtiles, guncelle.sh üretir)
+    image: ghcr.io/maplibre/martin:latest
+    profiles: [harita]
+    restart: unless-stopped
+    command: ["/data/turkiye.pmtiles"]
+    volumes: [./veri/karolar:/data:ro]
+  planetiler: # karoları üreten tek seferlik araç; guncelle.sh çalıştırır
+    image: ghcr.io/onthegomap/planetiler:latest
+    profiles: [araclar]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx${PLANETILER_BELLEK:-3g}
+    command: ["--download", "--area=turkey", "--download_dir=/data/kaynak", "--tmpdir=/data/gecici",
+              "--output=/data/turkiye-yeni.pmtiles", "--force"]
+    volumes: [./veri/karolar:/data]
 volumes:
   caddy_data:
+  yedek:

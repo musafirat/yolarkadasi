@@ -75,6 +75,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 mapTemplate.trailingNavigationBarButtons = [
                     CPBarButton(title: "Bitir") { [weak self] _ in self?.nav.end() }
                 ]
+                mapTemplate.mapButtons = drivingMapButtons()
             }
             showBreakAlertIfNeeded()
             guard let session, let step = nav.upcomingStep else { return }
@@ -82,6 +83,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             if sessionStepIndex != nav.upcomingIndex {
                 let maneuver = CPManeuver()
                 maneuver.instructionVariants = [step.instructions]
+                let renderer = ImageRenderer(content: ManeuverGlyph(maneuver: step.maneuver).frame(width: 64, height: 64))
+                renderer.scale = 3
+                maneuver.symbolImage = renderer.uiImage
                 session.upcomingManeuvers = [maneuver]
                 sessionStepIndex = nav.upcomingIndex
             }
@@ -110,6 +114,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             sessionRoute = nil
             sessionTrip = nil
             mapTemplate.trailingNavigationBarButtons = []
+            mapTemplate.mapButtons = []
         }
 
         if let route = nav.route {
@@ -166,6 +171,71 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             duration: 20
         )
         mapTemplate.present(navigationAlert: alert, animated: true)
+    }
+
+    // MARK: - Alternatif rota ve ihbar
+
+    /// Telefondaki gibi: alternatif rota ve sarı ihbar düğmesi (ayarlardan kapatılabilir).
+    private func drivingMapButtons() -> [CPMapButton] {
+        guard nav.transportType != .walking else { return [] }
+        let settings = SettingsStore.shared
+        var buttons: [CPMapButton] = []
+        if settings.navShowDetourButton {
+            let detour = CPMapButton { [weak self] _ in self?.showDetours() }
+            detour.image = UIImage(systemName: "arrow.triangle.branch")
+            buttons.append(detour)
+        }
+        if settings.navShowReportButton {
+            let report = CPMapButton { [weak self] _ in self?.showReportSheet() }
+            report.image = UIImage(systemName: "exclamationmark.bubble.fill")?
+                .withTintColor(.systemYellow, renderingMode: .alwaysOriginal)
+            buttons.append(report)
+        }
+        return buttons
+    }
+
+    private func showDetours() {
+        Task {
+            let detours = (try? await nav.findDetours()) ?? []
+            guard !detours.isEmpty else {
+                nav.say("Daha iyi bir rota bulunamadı.")
+                return
+            }
+            let actions = detours.prefix(2).map { detour in
+                CPAlertAction(title: "\(nav.timeDifference(of: detour)) · \(formattedDistance(detour.distance))",
+                              style: .default) { [weak self] _ in
+                    self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
+                    self?.nav.switchTo(detour)
+                }
+            }
+            let sheet = CPActionSheetTemplate(
+                title: "Alternatif rota", message: "Süre farkı şimdiki rotaya göre.",
+                actions: actions + [CPAlertAction(title: "Bu rotada kal", style: .cancel) { [weak self] _ in
+                    self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
+                }]
+            )
+            interfaceController?.presentTemplate(sheet, animated: true, completion: nil)
+        }
+    }
+
+    private func showReportSheet() {
+        let actions = RoadReports.Kind.allCases.map { kind in
+            CPAlertAction(title: kind.title, style: .default) { [weak self] _ in
+                self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
+                guard let self, let location = nav.location else { return }
+                Task {
+                    let error = await RoadReports.shared.send(kind, at: location.coordinate)
+                    self.nav.say(error ?? "\(kind.title) bildirildi. Teşekkürler.")
+                }
+            }
+        }
+        let sheet = CPActionSheetTemplate(
+            title: "Ne bildirmek istiyorsun?", message: "En az 3 kişi bildirince diğer sürücülere gösterilir.",
+            actions: actions + [CPAlertAction(title: "Vazgeç", style: .cancel) { [weak self] _ in
+                self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
+            }]
+        )
+        interfaceController?.presentTemplate(sheet, animated: true, completion: nil)
     }
 
     // MARK: - CPMapTemplateDelegate
@@ -266,6 +336,10 @@ private struct CarMapView: View {
             if let route = nav.route {
                 MapPolyline(route.polyline)
                     .stroke(Color("BrandCyan"), lineWidth: 8)
+            }
+            ForEach(RoadReports.shared.reports) { report in
+                Marker(report.kind.title, systemImage: report.kind.symbol, coordinate: report.coordinate)
+                    .tint(report.kind == .polis ? .blue : .orange)
             }
         }
         .mapStyle(.standard(showsTraffic: SettingsStore.shared.showTraffic))

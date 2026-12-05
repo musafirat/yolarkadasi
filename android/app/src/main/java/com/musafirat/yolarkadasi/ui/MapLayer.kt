@@ -29,7 +29,17 @@ import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import com.musafirat.yolarkadasi.net.RoadReports
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
@@ -45,11 +55,16 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import com.musafirat.yolarkadasi.net.OwnServer
 
 /** Ücretsiz, anahtarsız OpenStreetMap haritası (OpenFreeMap). */
 const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 /** Gece için koyu harita. Yüklenemezse (ör. internetsiz) gündüz haritasına dönülür. */
 const val DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+
+/** Kendi sunucum açıksa oradaki harita (server/README.md), değilse OpenFreeMap. */
+fun lightStyleUrl() = OwnServer.base?.let { "$it/stil/liberty" } ?: STYLE_URL
+fun darkStyleUrl() = OwnServer.base?.let { "$it/stil/dark" } ?: DARK_STYLE_URL
 
 /**
  * MapLibre haritası. Konum, rota ve hedef Compose durumundan çizilir.
@@ -63,7 +78,10 @@ fun MapLayer(
     destination: Place?,
     parkedCar: Pair<Double, Double>?,
     peers: List<Pair<Double, Double>>,
+    reports: List<RoadReports.Report>,
     isNavigating: Boolean,
+    /** Konvoyun ortak mola noktası. */
+    mola: Place? = null,
     dark: Boolean,
     followRequest: Int,
     bottomPaddingPx: Int,
@@ -108,9 +126,10 @@ fun MapLayer(
     }
 
     // Gündüz / gece haritası; değişince katmanlar yeniden eklenir.
-    LaunchedEffect(baseMap, dark) {
+    val styleUrl = if (dark) darkStyleUrl() else lightStyleUrl()
+    LaunchedEffect(baseMap, styleUrl) {
         val m = baseMap ?: return@LaunchedEffect
-        loadStyle(context, m, if (dark) DARK_STYLE_URL else STYLE_URL, isNavigating) { s ->
+        loadStyle(context, m, styleUrl, isNavigating) { s ->
             style = s
             if (map == null) {
                 map = m
@@ -154,6 +173,31 @@ fun MapLayer(
         )
     }
 
+    // Konvoy mola noktası.
+    LaunchedEffect(style, mola) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("mola")?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(mola?.let {
+                Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+                    addStringProperty("etiket", "Mola: ${it.name}")
+                }
+            }))
+        )
+    }
+
+    // En az 3 kişinin onayladığı trafik / polis / kaza ihbarları.
+    LaunchedEffect(style, reports) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("reports")?.setGeoJson(
+            FeatureCollection.fromFeatures(reports.map { r ->
+                Feature.fromGeometry(Point.fromLngLat(r.longitude, r.latitude)).apply {
+                    addStringProperty("tur", r.kind.key)
+                    addStringProperty("etiket", r.kind.title)
+                }
+            })
+        )
+    }
+
     // Önizlemede tüm rotayı göster.
     LaunchedEffect(map, route, isNavigating, bottomPaddingPx) {
         val m = map ?: return@LaunchedEffect
@@ -193,6 +237,8 @@ internal fun addRouteLayers(style: Style) {
     style.addSource(GeoJsonSource("destination"))
     style.addSource(GeoJsonSource("parked"))
     style.addSource(GeoJsonSource("peers"))
+    style.addSource(GeoJsonSource("reports"))
+    style.addSource(GeoJsonSource("mola"))
     style.addLayer(
         LineLayer("alternatives-line", "alternatives").withProperties(
             lineColor(android.graphics.Color.parseColor("#9AA9B5")),
@@ -231,6 +277,48 @@ internal fun addRouteLayers(style: Style) {
             circleColor(android.graphics.Color.parseColor("#2E7D32")),
             circleStrokeColor(android.graphics.Color.WHITE),
             circleStrokeWidth(3f),
+        )
+    )
+    style.addLayer(
+        CircleLayer("reports-dot", "reports").withProperties(
+            circleRadius(11f),
+            circleColor(
+                Expression.match(Expression.get("tur"), Expression.literal("polis"),
+                    Expression.color(android.graphics.Color.parseColor("#1565C0")),
+                    Expression.color(android.graphics.Color.parseColor("#F57C00")))
+            ),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
+        )
+    )
+    style.addLayer(
+        SymbolLayer("reports-label", "reports").withProperties(
+            textField(Expression.get("etiket")),
+            textFont(arrayOf("Noto Sans Bold")),
+            textSize(13f),
+            textOffset(arrayOf(0f, 1.4f)),
+            textColor(android.graphics.Color.WHITE),
+            textHaloColor(android.graphics.Color.BLACK),
+            textHaloWidth(1.5f),
+        )
+    )
+    style.addLayer(
+        CircleLayer("mola-dot", "mola").withProperties(
+            circleRadius(11f),
+            circleColor(android.graphics.Color.parseColor("#7B1FA2")),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
+        )
+    )
+    style.addLayer(
+        SymbolLayer("mola-label", "mola").withProperties(
+            textField(Expression.get("etiket")),
+            textFont(arrayOf("Noto Sans Bold")),
+            textSize(13f),
+            textOffset(arrayOf(0f, 1.4f)),
+            textColor(android.graphics.Color.WHITE),
+            textHaloColor(android.graphics.Color.BLACK),
+            textHaloWidth(1.5f),
         )
     )
     style.addLayer(
