@@ -50,7 +50,13 @@ import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.TileSet
+import com.musafirat.yolarkadasi.net.IbbTraffic
+import com.musafirat.yolarkadasi.net.TomTom
+import com.musafirat.yolarkadasi.store.Settings
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
@@ -136,6 +142,23 @@ fun MapLayer(
                 onMap(m)
             }
         }
+    }
+
+    // Trafik katmanı: ayar ya da anahtar değişince yeniden kurulur.
+    val showTraffic = Settings.showTraffic.value
+    val tomtomKey = Settings.tomtomKey.value
+    LaunchedEffect(style, showTraffic, tomtomKey) {
+        style?.let { applyTraffic(it) }
+    }
+
+    // İstanbul'da rotanın olağan trafikte yavaş kesimleri (İBB); TomTom varsa onun katmanı yeterli.
+    LaunchedEffect(style, route, tomtomKey) {
+        val s = style ?: return@LaunchedEffect
+        val sections = if (route != null && tomtomKey.isBlank()) IbbTraffic.slowSections(route) else emptyList()
+        s.getSourceAs<GeoJsonSource>("route-traffic")?.setGeoJson(FeatureCollection.fromFeatures(sections.map { (points, level) ->
+            Feature.fromGeometry(LineString.fromLngLats(points.map { Point.fromLngLat(it.second, it.first) }))
+                .apply { addNumberProperty("level", level) }
+        }))
     }
 
     LaunchedEffect(map, location) {
@@ -225,10 +248,21 @@ fun MapLayer(
 private fun loadStyle(context: Context, map: MapLibreMap, url: String, navigating: Boolean, done: (Style) -> Unit) {
     map.setStyle(Style.Builder().fromUri(url)) { s ->
         addRouteLayers(s)
+        applyTraffic(s)
         activateLocation(context, map, s)
         if (navigating) follow(map, true)
         done(s)
     }
+}
+
+/** TomTom trafik renklerini ayara göre ekler ya da kaldırır; rota çizgilerinin altında durur. */
+internal fun applyTraffic(style: Style) {
+    style.removeLayer("traffic")
+    style.removeSource("traffic")
+    val key = TomTom.key ?: return
+    if (!Settings.showTraffic.value) return
+    style.addSource(RasterSource("traffic", TileSet("2.2.0", TomTom.flowTiles(key)), 256))
+    style.addLayerBelow(RasterLayer("traffic", "traffic"), "alternatives-line")
 }
 
 internal fun addRouteLayers(style: Style) {
@@ -258,6 +292,17 @@ internal fun addRouteLayers(style: Style) {
     style.addLayer(
         LineLayer("route-line", "route").withProperties(
             lineColor(Brand.Cyan.toArgb()),
+            lineWidth(6f),
+            lineCap(Property.LINE_CAP_ROUND),
+            lineJoin(Property.LINE_JOIN_ROUND),
+        )
+    )
+    style.addSource(GeoJsonSource("route-traffic"))
+    style.addLayer(
+        LineLayer("route-traffic-line", "route-traffic").withProperties(
+            lineColor(Expression.match(Expression.get("level"), Expression.literal(2),
+                Expression.color(android.graphics.Color.parseColor("#D32F2F")),
+                Expression.color(android.graphics.Color.parseColor("#F57C00")))),
             lineWidth(6f),
             lineCap(Property.LINE_CAP_ROUND),
             lineJoin(Property.LINE_JOIN_ROUND),

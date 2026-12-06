@@ -25,7 +25,7 @@ final class NavRoute: Codable {
 
     let name: String
     let distance: CLLocationDistance
-    let expectedTravelTime: TimeInterval
+    private(set) var expectedTravelTime: TimeInterval
     let isWalking: Bool
     let steps: [Step]
     private let latitudes: [Double]
@@ -36,6 +36,11 @@ final class NavRoute: Codable {
         var coordinates = zip(latitudes, longitudes).map { CLLocationCoordinate2D(latitude: $0, longitude: $1) }
         return MKPolyline(coordinates: &coordinates, count: coordinates.count)
     }()
+
+    /// Süreyi güncel trafiğe göre (TomTom) ayarlar.
+    func scaleTravelTime(by factor: Double) {
+        expectedTravelTime *= factor
+    }
 
     init(_ route: MKRoute) {
         name = route.name

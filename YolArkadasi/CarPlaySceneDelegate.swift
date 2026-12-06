@@ -342,5 +342,6 @@ private struct CarMapView: View {
                     .tint(report.kind == .polis ? .blue : .orange)
             }
         }
+        .mapStyle(.standard(showsTraffic: SettingsStore.shared.showTraffic))
     }
 }

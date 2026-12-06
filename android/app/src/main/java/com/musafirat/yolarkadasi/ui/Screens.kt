@@ -196,6 +196,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             var cleared by remember { mutableStateOf(PreferredRoutes.isEmpty) }
             TextButton(onClick = { PreferredRoutes.clear(); cleared = true }, enabled = !cleared,
                 modifier = Modifier.padding(horizontal = 8.dp)) { Text("Öğrenilen yolları sil") }
+            SectionTitle("Trafik")
+            TrafficSettings()
             SectionTitle("Sesli bildirim")
             VoiceModeOptions()
             SectionTitle("Yönlendirme ekranı")
@@ -224,6 +226,24 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Hafta sonu haritada Gezi düğmesi", Settings.showWeekendTourButton)
         }
     }
+}
+
+@Composable
+private fun TrafficSettings() {
+    var key by remember { mutableStateOf(Settings.tomtomKey.value) }
+    Toggle("Haritada trafik renkleri", Settings.showTraffic)
+    OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true,
+        label = { Text("TomTom anahtarı") },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+    if (key.trim() != Settings.tomtomKey.value) {
+        TextButton(onClick = { Settings.tomtomKey.value = key.trim() },
+            modifier = Modifier.padding(horizontal = 12.dp)) { Text("Kaydet") }
+    }
+    SmallHint("developer.tomtom.com adresinden ücretsiz anahtar alınır. Anahtar girilince haritada canlı " +
+        "trafik görünür ve varış süresi güncel trafiğe göre hesaplanır.")
+    Toggle("İstanbul'da olağan trafik (İBB)", Settings.ibbTraffic)
+    SmallHint("TomTom anahtarı yokken İstanbul'da rota, İBB verisine göre o saatin olağan trafiğiyle " +
+        "renklenir ve süresi buna göre hesaplanır. Kendi sunucun gerekir (Canlı konum adresi).")
 }
 
 @Composable

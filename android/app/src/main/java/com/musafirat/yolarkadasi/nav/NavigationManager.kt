@@ -17,7 +17,9 @@ import androidx.core.content.ContextCompat
 import com.musafirat.yolarkadasi.NavRoute
 import com.musafirat.yolarkadasi.Place
 import com.musafirat.yolarkadasi.net.RoadReports
+import com.musafirat.yolarkadasi.net.IbbTraffic
 import com.musafirat.yolarkadasi.net.Router
+import com.musafirat.yolarkadasi.net.TomTom
 import com.musafirat.yolarkadasi.store.Favorites
 import com.musafirat.yolarkadasi.store.Predictor
 import com.musafirat.yolarkadasi.store.PreferredRoutes
@@ -177,6 +179,13 @@ object NavigationManager {
     private suspend fun routeBetween(points: List<Pair<Double, Double>>, walking: Boolean, alternates: Int = 0) =
         Router.route(points, walking, alternates,
             avoidTolls = Settings.avoidTolls.value, avoidHighways = Settings.avoidHighways.value)
+            .let {
+                when {
+                    walking -> it
+                    TomTom.key != null -> TomTom.adjust(points, it)
+                    else -> IbbTraffic.adjust(it)
+                }
+            }
 
     /** Önizlemede başka bir rota seçeneğine geçer. */
     fun select(option: NavRoute) {

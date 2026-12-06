@@ -133,3 +133,28 @@ test('konvoy: mola noktası odadaki herkese görünür, kaldırılabilir', () =>
   r = await (await fetch(`${base}/r/KONVOY1?me=uye-cccc`)).json();
   assert.equal(r.mola, null);
 }));
+
+test('trafik profili: dilim ve oran hesabı', () => {
+  const { Builder, slotOf } = require('./trafik');
+  assert.equal(slotOf('2024-10-07 08:00:00'), 8); // pazartesi
+  assert.equal(slotOf('2024-10-05 08:00:00'), 24 + 8); // cumartesi
+  assert.equal(slotOf('2024-10-06 23:00:00'), 48 + 23); // pazar
+  const b = new Builder();
+  b.add('DATE_TIME,LATITUDE,LONGITUDE,GEOHASH,MINIMUM_SPEED,MAXIMUM_SPEED,AVERAGE_SPEED,NUMBER_OF_VEHICLES');
+  // Hafta içi 24 saatin hepsi 60 km/s, sabah 8'de 30 km/s.
+  for (let h = 0; h < 24; h++) {
+    const hh = String(h).padStart(2, '0');
+    b.add(`"2024-10-07 ${hh}:00:00","41.0","29.0",sxk9a1,10,90,${h === 8 ? 30 : 60},50`);
+  }
+  b.add('"2024-10-07 08:00:00","41.0","29.0",sxk9zz,10,90,30,50'); // tek dilimli hücre atılır
+  const cells = b.result();
+  assert.deepEqual(Object.keys(cells), ['sxk9a1']);
+  assert.equal(cells.sxk9a1[8], 50);
+  assert.equal(cells.sxk9a1[9], 100);
+  assert.equal(cells.sxk9a1[30], 0); // cumartesi verisi yok
+});
+
+test('trafik profili henüz yoksa 404', () => withServer(async (base) => {
+  const r = await fetch(`${base}/trafik/profil`);
+  assert.equal(r.status, 404);
+}));

@@ -471,3 +471,36 @@ struct RouteShareTests {
         #expect(RouteShare.parse(URL(string: "yolarkadasi://rota?hedef=abc")!) == nil)
     }
 }
+
+struct TrafficTests {
+    @Test func tomtomFactorWithinRange() {
+        #expect(TomTomService.factor(tomtom: 1500, apple: 1000) == 1.5)
+    }
+
+    @Test func tomtomFactorRejectsOutliers() {
+        #expect(TomTomService.factor(tomtom: 5000, apple: 1000) == nil)
+        #expect(TomTomService.factor(tomtom: 100, apple: 1000) == nil)
+        #expect(TomTomService.factor(tomtom: 100, apple: 0) == nil)
+    }
+}
+
+struct IbbTrafficTests {
+    @Test func geohashMatchesKnownValue() {
+        // Bilinen örnek: 57.64911, 10.40744 → u4pruy
+        #expect(IbbTraffic.geohash(latitude: 57.64911, longitude: 10.40744) == "u4pruy")
+    }
+
+    @Test func slowSectionsAreGrouped() {
+        let a = CLLocationCoordinate2D(latitude: 41.0, longitude: 29.0)
+        let b = CLLocationCoordinate2D(latitude: 41.0001, longitude: 29.0)
+        let c = CLLocationCoordinate2D(latitude: 41.0002, longitude: 29.0)
+        let hash = IbbTraffic.geohash(latitude: 41.00005, longitude: 29.0)
+        var slots = Array(repeating: 100, count: 72)
+        slots[8] = 30
+        let sections = IbbTraffic.sections(points: [a, b, c], cells: [hash: slots], slot: 8)
+        #expect(sections.count == 1)
+        #expect(sections.first?.level == 2)
+        #expect(sections.first?.coordinates.count == 3)
+        #expect(IbbTraffic.sections(points: [a, b, c], cells: [hash: slots], slot: 9).isEmpty)
+    }
+}

@@ -43,6 +43,8 @@ struct ContentView: View {
     /// "Ev ekle" / "İş ekle"ye dokunulunca: sıradaki seçilen yer bu adrese kaydedilir.
     @State private var settingSlot: String?
     @FocusState private var searchFocused: Bool
+    /// İstanbul'da rotanın olağan trafikte yavaş kesimleri (İBB).
+    @State private var trafficSections: [IbbTraffic.Section] = []
 
     /// Harita. Uzun basılan noktaya "buraya git".
     private var mapLayer: some View {
@@ -76,6 +78,15 @@ struct ContentView: View {
                     MapPolyline(route.polyline)
                         .stroke(Color("BrandCyan"), lineWidth: 6)
                 }
+                ForEach(trafficSections) { section in
+                    MapPolyline(coordinates: section.coordinates)
+                        .stroke(section.level == 2 ? Color.red : Color.orange, lineWidth: 6)
+                }
+            }
+            .mapStyle(.standard(showsTraffic: settings.showTraffic))
+            .task(id: nav.route.map(ObjectIdentifier.init)) {
+                trafficSections = []
+                if let route = nav.route { trafficSections = await IbbTraffic.slowSections(of: route) }
             }
             .safeAreaPadding(.top, nav.upcomingStep != nil && showsManeuverCard
                              && settings.maneuverArrowPosition == .right ? 124 : 0)
