@@ -30,6 +30,7 @@ jobs:
         with:
           name: YolArkadasi-apk
           path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
       - name: Release'e ekle
         if: github.event_name != 'pull_request'
         env:
@@ -42,3 +43,15 @@ jobs:
             --target "${{ github.sha }}" \
             --title "Yol Arkadaşı Android 1.0.${{ github.run_number }}" \
             --notes "Telefonda bu sayfayı açıp APK dosyasına dokun, sonra Yükle'ye bas. Önceki sürümün üstüne kurulur."
+      - name: Eski release'leri sil
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          keep="android-v1.0.${{ github.run_number }}"
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' |
+            { grep -vxF "$keep" || true; } |
+            while read -r old; do
+              echo "Siliniyor: $old"
+              gh release delete "$old" --yes --cleanup-tag
+            done
